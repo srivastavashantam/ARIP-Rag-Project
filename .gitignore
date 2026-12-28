@@ -1,0 +1,63 @@
+# Secrets: never commit real credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python bytecode and build output
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tool caches and coverage reports
+.cache/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+.coverage
+.coverage.*
+htmlcov/
+
+# Downloaded data (root folder only, so source packages named "data" are kept)
+/data/
+
+# Vector stores and local databases
+/vector_store/
+/vector_stores/
+/qdrant_storage/
+/chroma_db/
+*.faiss
+*.sqlite3
+*.db
+
+# MLflow runs and artifacts
+/mlruns/
+/mlartifacts/
+
+# Logs
+/logs/
+*.log
+
+# Private learning notes: never commit or push
+/notes/
+
+# Personal Claude Code settings
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Project documents: kept on this computer only
+*.md
