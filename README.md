@@ -1,8 +1,17 @@
 # ARIP: AeroRegulatory Intelligence Platform
 
-ARIP is a retrieval-augmented generation (RAG) system for aviation regulations. It is being built to find the rules that matter for a question, connect related documents and answer with citations that can be checked.
+![Status: early development](https://img.shields.io/badge/status-early%20development-orange)
+![Python 3.13](https://img.shields.io/badge/python-3.13-blue)
+![Linting: Ruff](https://img.shields.io/badge/linting-Ruff-purple)
+![Types: mypy strict](https://img.shields.io/badge/types-mypy%20strict-blue)
+[![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-green)](LICENSE)
 
-> **Status:** Early development. The project foundation is complete. Document loading, search and question answering are not available yet.
+**Aviation rules, with evidence.** ARIP is a retrieval-augmented generation (RAG) system that is being built to find the regulations that matter for a question, connect related documents and answer with citations that can be checked.
+
+[Why](#why-this-project) · [Questions](#questions-arip-is-designed-to-answer) · [How it works](#how-it-will-work) · [Example](#example-of-an-answer) · [Status](#project-status) · [Setup](#setup) · [FAQ](#faq)
+
+> [!NOTE]
+> **Early development.** The project foundation is complete. Document loading, search and question answering are not available yet.
 
 ## Why this project
 
@@ -10,31 +19,67 @@ Before an aviation compliance professional can act, they must know which require
 
 That answer is rarely in one place. It is spread across authorities, document types and revisions, and the documents refer to one another. A missed, superseded or misinterpreted requirement can affect safety and legal compliance.
 
-### How the work is done today
-
-| Approach | Where it falls short |
+| How the work is done today | Where it falls short |
 |---|---|
 | Reading and cross-referencing by hand | Slow, and it depends on knowing where to look |
 | Keyword search on a website | Finds exact words, but can miss a rule that uses different words, and does not connect related documents |
 | A general AI chatbot | Can sound certain without a source, use an old version or mix authorities |
 
-### An example
+### One question, many documents
 
 > What are the compliance requirements for operating a Boeing 787-8 with an inoperative APU on a flight longer than 10 hours?
 
-One question raises several others. Which authority's rules apply? Which version is in force? Does an Airworthiness Directive cover this aircraft? What does the operator's approved Minimum Equipment List (MEL) say?
+- Which authority's rules apply?
+- Which version is in force?
+- Does an Airworthiness Directive (AD) cover this aircraft?
+- What does the operator's approved Minimum Equipment List (MEL) say?
 
 ARIP is designed to report what the documents support, with a citation for each claim and a separate answer for each authority. If the operator's MEL is not available, ARIP must say so. It must never invent a condition.
 
 ## Questions ARIP is designed to answer
 
-1. **What does the rule say?** The requirement, with its document, version, section and paragraph.
-2. **Does it apply?** The exact condition, such as the aircraft model or serial numbers. ARIP does not guess.
-3. **Is it in force?** Whether a version is current, future, superseded or cancelled on a given date.
-4. **What else is connected?** The other rules and directives that a document refers to.
-5. **What is missing?** The information that is needed before a reliable answer is possible.
+| Question | What the answer contains |
+|---|---|
+| **What does the rule say?** | The requirement, with its document, version, section and paragraph |
+| **Does it apply?** | The exact condition, such as the aircraft model or serial numbers, without guessing |
+| **Is it in force?** | Whether a version is current, future, superseded or cancelled on a given date |
+| **What else is connected?** | The other rules and directives that a document refers to |
+| **What is missing?** | The information that is needed before a reliable answer is possible |
 
-## Why it is difficult
+## How it will work
+
+ARIP has two separate paths. One prepares documents, the other answers questions. They meet only at storage, so a user's question can never change the regulations.
+
+```mermaid
+flowchart TB
+    subgraph prepare [Prepare documents]
+        direction LR
+        A[Official sources] --> B[Read and check details] --> C[Split and embed]
+    end
+    subgraph answer [Answer questions]
+        direction LR
+        E[Question] --> F[API] --> G[Search and follow links] --> H[Check evidence] --> I[Write answer] --> J[Verify citations]
+    end
+    prepare -- fills --> D[(Storage)]
+    D -- is searched by --> answer
+```
+
+### When ARIP answers, asks or stops
+
+A wrong answer is worse than no answer. ARIP is designed to choose between four results:
+
+```mermaid
+flowchart TD
+    Q[Question] --> C{Clear, with the<br/>essential details?}
+    C -- No --> ASK[Ask the user]
+    C -- Yes --> E{What does the<br/>evidence support?}
+    E -- Every part --> FULL[Full answer with citations]
+    E -- Some parts --> PART[Partial answer, and what is missing]
+    E -- Nothing --> NO[No answer, and what was searched]
+```
+
+<details>
+<summary><b>Why it is difficult, and the planned approach</b></summary>
 
 | Challenge | Planned approach |
 |---|---|
@@ -44,7 +89,10 @@ ARIP is designed to report what the documents support, with a citation for each 
 | A fluent answer can still be wrong | Check that each citation exists and supports its claim |
 | Sometimes the evidence is not enough | Ask for the missing detail, or do not answer |
 
-## Design principles
+</details>
+
+<details>
+<summary><b>Design principles</b></summary>
 
 - **Evidence first:** every claim needs a citation to its source.
 - **Separate authorities:** FAA, EASA and DGCA India requirements are never mixed.
@@ -52,30 +100,26 @@ ARIP is designed to report what the documents support, with a citation for each 
 - **Failures stay visible:** a failed search is never reported as "no rule found".
 - **Measured choices:** methods and models are compared on the same questions before one is selected.
 
-## Planned architecture
+</details>
 
-```text
-PREPARE DOCUMENTS                      ANSWER QUESTIONS
+<details>
+<summary><b>Planned sources</b></summary>
 
-Official sources                       User's question
-       |                                      |
-       v                                      v
-Read and check details                 API: validate the request
-       |                                      |
-       v                                      v
-Split and embed                        Search and follow links
-       |                                      |
-       v                                      v
-Storage  ----------------------------> Check the evidence
-                                              |
-                                              v
-                                       Write the answer
-                                              |
-                                              v
-                                       Verify every citation
-```
+| Authority | Planned documents |
+|---|---|
+| FAA (United States) | Regulations, Airworthiness Directives and Advisory Circulars |
+| EASA (European Union) | Selected Airworthiness Directives and Easy Access Rules |
+| DGCA (India) | Civil Aviation Requirements |
+| SKYbrary | Guidance only, shown separately from the authorities |
 
-| Purpose | Planned tools |
+Availability and terms of use are checked before a source is added.
+
+</details>
+
+<details>
+<summary><b>Planned tools</b></summary>
+
+| Purpose | Tools |
 |---|---|
 | Reading documents | pypdfium2, lxml |
 | Search and storage | Qdrant, BM25, SQLite |
@@ -85,7 +129,60 @@ Storage  ----------------------------> Check the evidence
 
 These are starting choices. Experiments may change them.
 
-## What works today
+</details>
+
+## Example of an answer
+
+This example shows the planned format. It was written by hand and was **not produced by ARIP**.
+
+> **Question:** What does 14 CFR 91.213(b) say about equipment required by an airworthiness directive?
+>
+> **FAA:** Equipment that an airworthiness directive requires to be operable may not be included in a Minimum Equipment List, unless the directive provides otherwise. [1]
+>
+> **[1]** 14 CFR 91.213, paragraph (b)(2), binding. [Source: eCFR](https://www.ecfr.gov/current/title-14/section-91.213)
+>
+> *Verification by authorised personnel is required.*
+
+<details>
+<summary><b>The same answer as planned API output</b></summary>
+
+```json
+{
+  "response_type": "full",
+  "answer": [
+    {
+      "authority": "FAA",
+      "text": "Equipment that an airworthiness directive requires to be operable may not be included in a Minimum Equipment List, unless the directive provides otherwise. [1]"
+    }
+  ],
+  "citations": [
+    {
+      "number": 1,
+      "identifier": "14 CFR 91.213",
+      "paragraph": "(b)(2)",
+      "legal_status": "binding",
+      "url": "https://www.ecfr.gov/current/title-14/section-91.213"
+    }
+  ],
+  "missing_information": [],
+  "verification_notice": "Verification by authorised personnel is required."
+}
+```
+
+</details>
+
+## Project status
+
+| Stage | State |
+|---|---|
+| Project foundation: settings, logging, errors, tests | ✅ Complete |
+| Load and check regulatory documents | ⏭️ Next |
+| Build the evaluation questions | Planned |
+| Compare chunking and search methods | Planned |
+| Generate answers and verify citations | Planned |
+| Add the API, monitoring and deployment | Planned |
+
+**What works today**
 
 - Settings from a `.env` file or the environment, checked when they are loaded
 - Logging to the terminal and a rotating file, with an ID for each run
@@ -111,7 +208,27 @@ python -m venv .venv
 
 The default settings work without a `.env` file. To change them, copy `.env.example` to `.env` and edit the values.
 
-## Checks
+| Setting | Default | Meaning |
+|---|---|---|
+| `ARIP_LOG_LEVEL` | `INFO` | The lowest log level to show: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
+| `ARIP_LOG_DIR` | `logs` | The folder for `arip.log` |
+
+### Try the logging
+
+```powershell
+.\.venv\Scripts\python.exe -c "import logging; from arip.core.logger import configure_logging; configure_logging(); logging.getLogger('arip.demo').info('Hello from ARIP')"
+```
+
+Each run gets its own header and ID, in the terminal and in `logs/arip.log`:
+
+```text
+================================================================================
+ RUN fdf6d0ba
+================================================================================
+2026-12-29 20:58:37 | fdf6d0ba | INFO     | arip.demo            | Hello from ARIP
+```
+
+### Run the checks
 
 ```powershell
 .\.venv\Scripts\pytest.exe
@@ -119,14 +236,35 @@ The default settings work without a `.env` file. To change them, copy `.env.exam
 .\.venv\Scripts\mypy.exe src tests
 ```
 
-## Roadmap
+## FAQ
 
-- [x] Project foundation
-- [ ] Load and check regulatory documents
-- [ ] Build the evaluation questions
-- [ ] Compare chunking and search methods
-- [ ] Generate answers and verify citations
-- [ ] Add the API, monitoring and deployment
+<details>
+<summary><b>Can I use ARIP for a real compliance decision?</b></summary>
+
+No. It cannot answer questions yet. When it can, it will support qualified personnel, who must still verify every requirement in the official source.
+
+</details>
+
+<details>
+<summary><b>Can ARIP approve a dispatch or a repair?</b></summary>
+
+No. Approving a dispatch, a repair or a return to service is outside its scope.
+
+</details>
+
+<details>
+<summary><b>Why not ask a general AI chatbot?</b></summary>
+
+A chatbot can give a fluent answer that has no source or uses an old rule. ARIP is designed to answer only from stored documents, cite the exact section and stop when the evidence is not sufficient.
+
+</details>
+
+<details>
+<summary><b>How will the quality be measured?</b></summary>
+
+Each method will be tested on the same fixed set of questions and compared with a baseline. Results will be added here after they are measured.
+
+</details>
 
 ## Important notice
 
