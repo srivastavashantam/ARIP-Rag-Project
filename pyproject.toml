@@ -29,3 +29,8 @@ convention = "google"
 # Every function must have complete type hints.
 [tool.mypy]
 strict = true
+
+# "strict" makes pytest stop on configuration mistakes instead of ignoring them.
+[tool.pytest]
+testpaths = ["tests"]
+strict = true
