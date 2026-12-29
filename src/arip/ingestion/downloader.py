@@ -50,6 +50,8 @@ class PlannedFile(BaseModel):
         size_bytes: The size in the source list, or None if the list has no size.
         accept: The wanted format, for example "application/json". Some websites offer
             one address in several formats.
+        form: The fields of a web form. None means a normal request.
+        signature: Bytes that must stand at the start of the file, for example b"%PDF-".
     """
 
     model_config = ConfigDict(frozen=True)  # The plan cannot change during the download
@@ -58,6 +60,8 @@ class PlannedFile(BaseModel):
     path: Path  # An existing file is never replaced
     size_bytes: int | None = None  # A different size means that the file is not complete
     accept: str = "*/*"  # Any format
+    form: dict[str, str] | None = None  # Some websites give a list only after a form
+    signature: bytes = b""  # Finds an error page that was sent instead of the file
 
 
 # This record is kept with the file, so that its origin can always be proved.
@@ -206,7 +210,7 @@ class Downloader:
     ) -> DownloadedFile:
         """Open the file and save it."""
         # The connection is closed at the end of this block, also after an error.
-        with self._open(plan.url, accept=plan.accept) as response:
+        with self._open(plan.url, accept=plan.accept, form=plan.form) as response:
             # Any other answer than 200 (OK) is final. An error page is never saved.
             if response.status_code != httpx.codes.OK:
                 raise DownloadError(f"HTTP {response.status_code}: {response.url}")
@@ -227,13 +231,19 @@ class Downloader:
     # contextmanager makes this function usable in a "with" block.
     @contextmanager
     def _open(
-        self, url: str, *, accept: str = "*/*", check_robots: bool = True
+        self,
+        url: str,
+        *,
+        accept: str = "*/*",
+        form: dict[str, str] | None = None,
+        check_robots: bool = True,
     ) -> Iterator[httpx.Response]:
         """Follow the redirects and give the final answer of the website.
 
         Args:
             url: The first address.
             accept: The wanted format.
+            form: The fields of a web form, or None for a normal request.
             check_robots: False only for robots.txt itself, which is always open.
         """
         address = url  # Changes when the website sends the program to another address
@@ -247,10 +257,18 @@ class Downloader:
                 self._check_robots(address)
             self._wait_for_turn()
 
+            # A form is sent with "POST", and a normal request uses "GET".
+            method = "GET" if form is None else "POST"
             # "stream" opens the answer without loading the whole file into the memory.
-            with self._client.stream("GET", address, headers={"Accept": accept}) as response:
+            with self._client.stream(
+                method, address, headers={"Accept": accept}, data=form
+            ) as response:
                 # The website names a new address: go back to the start of the loop.
                 if response.next_request is not None:
+                    # The fields of a form must not go to an address that nobody planned.
+                    if form is not None:
+                        raise DownloadError(f"The form was sent to another address: {url}")
+                    # The next round checks this address before it is opened.
                     address = str(response.next_request.url)
                     continue
 
@@ -363,6 +381,12 @@ def _save(
             raise DownloadError(
                 f"{target.name} has {size} bytes, but the list says {plan.size_bytes}"
             )
+
+        # Some websites answer "200 OK" and send an error page instead of the file.
+        with part.open("rb") as file:
+            # A few other bytes before the signature are allowed, as PDF readers do it.
+            if plan.signature not in file.read(1024):
+                raise DownloadError(f"{target.name} is not the expected kind of file")
 
         part.rename(target)  # Only a complete file gets the real name
     finally:

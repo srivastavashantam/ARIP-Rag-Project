@@ -13,6 +13,7 @@ from pathlib import Path
 from arip.core.exceptions import AripError, ConfigurationError, DownloadError
 from arip.core.logger import configure_logging
 from arip.core.settings import load_settings
+from arip.ingestion.dgca_cars import plan_dgca_cars
 from arip.ingestion.downloader import Downloader, PlannedFile
 from arip.ingestion.easa_rules import plan_easa_rules
 from arip.ingestion.faa_aim import plan_faa_aim
@@ -41,6 +42,7 @@ PLANS: dict[str, tuple[str, Callable[[Downloader, Path], list[PlannedFile]]]] = 
     "faa_handbooks": ("faa_guidance", plan_faa_handbooks),  # Training books, only guidance
     "faa_ac_pages": ("faa_ac", plan_faa_ac_pages),  # Step 1 of the ACs: links to the files
     "faa_acs": ("faa_ac", plan_faa_acs),  # Step 2: Advisory Circulars, not mandatory
+    "dgca_cars": ("dgca", plan_dgca_cars),  # Civil Aviation Requirements of India
 }
 
 
