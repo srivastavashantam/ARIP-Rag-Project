@@ -157,9 +157,9 @@ class ProgressBar:
         # "5.1f" keeps the same width for 5.0% and 100.0%.
         text = f"[{bar}] {percent:5.1f}% | {self._done} of {self._total} files"
 
-        # Failed files are shown only when there are any.
+        # Every line repeats this total, so "so far" shows that it is not a new failure.
         if self._failed:
-            text += f" | {self._failed} FAILED"
+            text += f" | failed so far: {self._failed}"
 
         # The time is only an estimate, so it is not shown at the very start.
         if 1 <= percent < 100:

@@ -74,13 +74,17 @@ def test_wrong_plan_is_refused(tmp_path: Path) -> None:
         run.find_missing(planned(tmp_path, 1))
 
 
-def test_one_failure_does_not_stop_the_others(tmp_path: Path) -> None:
-    """The remaining files are downloaded, and the result says "not complete"."""
+def test_one_failure_does_not_stop_the_others(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The remaining files are downloaded, and the log names the missing file."""
     downloader = FakeDownloader("1.pdf")  # Only the second file fails
 
     # False, because one file is missing.
     assert run.download_all(downloader, planned(tmp_path, 3)) is False
     assert downloader.asked == ["0.pdf", "1.pdf", "2.pdf"]
+    # The last message names only the file that is missing.
+    assert caplog.messages[-1] == "Failed files: 1.pdf"
 
 
 def test_many_failures_in_a_row_stop_the_download(

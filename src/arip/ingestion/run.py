@@ -16,6 +16,7 @@ from arip.core.settings import load_settings
 from arip.ingestion.downloader import Downloader, PlannedFile
 from arip.ingestion.easa_rules import plan_easa_rules
 from arip.ingestion.faa_aim import plan_faa_aim
+from arip.ingestion.faa_circulars import plan_faa_ac_pages, plan_faa_acs
 from arip.ingestion.faa_handbooks import plan_faa_handbooks
 from arip.ingestion.faa_regulations import plan_faa_regulations
 from arip.ingestion.progress import ProgressBar
@@ -38,6 +39,8 @@ PLANS: dict[str, tuple[str, Callable[[Downloader, Path], list[PlannedFile]]]] = 
     "easa_rules": ("easa", plan_easa_rules),  # Air operations and maintenance
     "faa_aim": ("faa_guidance", plan_faa_aim),  # Official guide for pilots
     "faa_handbooks": ("faa_guidance", plan_faa_handbooks),  # Training books, only guidance
+    "faa_ac_pages": ("faa_ac", plan_faa_ac_pages),  # Step 1 of the ACs: links to the files
+    "faa_acs": ("faa_ac", plan_faa_acs),  # Step 2: Advisory Circulars, not mandatory
 }
 
 
@@ -101,7 +104,8 @@ def download_all(downloader: Downloader, files: Sequence[PlannedFile]) -> bool:
     Returns:
         True if every file was downloaded.
     """
-    done = failed = in_a_row = 0  # Three counters, all starting at 0
+    done = in_a_row = 0  # Two counters, both starting at 0
+    failed: list[str] = []  # The names of the files that could not be downloaded
 
     # The bar disappears at the end of this block, also after an error.
     with ProgressBar(len(files)) as bar:
@@ -111,7 +115,7 @@ def download_all(downloader: Downloader, files: Sequence[PlannedFile]) -> bool:
             try:
                 downloader.fetch(file, bar.update)
             except AripError:
-                failed += 1
+                failed.append(file.path.name)
                 in_a_row += 1
                 bar.finish_file(success=False)
                 # Stop here, so that the website is left alone.
@@ -124,14 +128,17 @@ def download_all(downloader: Downloader, files: Sequence[PlannedFile]) -> bool:
                 bar.finish_file(success=True)
 
     # The four numbers always add up to the number of files.
-    not_started = len(files) - done - failed
+    not_started = len(files) - done - len(failed)
     logger.info(
         "Finished: %d of %d downloaded, %d failed, %d not started",
         done,
         len(files),
-        failed,
+        len(failed),
         not_started,
     )
+    # One line at the end, so that nobody has to search the log for these names.
+    if failed:
+        logger.error("Failed files: %s", ", ".join(failed))
     return done == len(files)  # False if a file failed or was not started
 
 

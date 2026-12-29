@@ -33,10 +33,10 @@ def test_bar_counts_files_and_bytes() -> None:
     # Nothing is finished at the start.
     assert lines[0].startswith("[--------------------]   0.0% | 0 of 2 files")
     # Half of the second file has arrived.
-    assert lines[-2].startswith("[###############-----]  75.0% | 1 of 2 files | 1 FAILED")
+    assert lines[-2].startswith("[###############-----]  75.0% | 1 of 2 files | failed so far: 1")
     assert "2.0 of 4.0 MB | b.xml" in lines[-2]
     # A failed file is finished, but it stays visible as failed.
-    assert lines[-1].startswith("[####################] 100.0% | 2 of 2 files | 1 FAILED")
+    assert lines[-1].startswith("[####################] 100.0% | 2 of 2 files | failed so far: 1")
 
 
 def test_log_file_does_not_get_too_many_lines() -> None:
