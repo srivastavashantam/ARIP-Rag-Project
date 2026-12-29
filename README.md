@@ -187,16 +187,17 @@ This example shows the planned format. It was written by hand and was **not prod
 - Settings from a `.env` file or the environment, checked when they are loaded
 - Logging to the terminal and a rotating file, with an ID for each run
 - Error messages that name a wrong setting without showing its value
-- A downloader that opens only approved websites, follows `robots.txt`, waits between requests and calculates a SHA-256 fingerprint
+- A downloader that opens only approved websites, follows `robots.txt`, waits between requests and records the address, time and SHA-256 fingerprint of each file
+- A download program that shows the number of files first, then a progress bar. The FAA regulations (Title 14 of the CFR) are the first source
 - Unit tests, linting and strict type checks
 
 ```text
 src/arip/core/        Settings, logging and errors
-src/arip/ingestion/   Approved sources, robots.txt rules and the downloader
+src/arip/ingestion/   Approved sources, robots.txt rules and the download program
 tests/unit/           Unit tests
 ```
 
-No regulatory documents are loaded yet.
+ARIP can download documents, but it does not read or search them yet.
 
 ## Setup
 
@@ -231,6 +232,22 @@ Each run gets its own header and ID, in the terminal and in `logs/arip.log`:
 ================================================================================
 2026-12-29 20:58:37 | fdf6d0ba | INFO     | arip.demo            | Hello from ARIP
 ```
+
+### Download the FAA regulations
+
+Show the number of files and their size. This does not download the regulations:
+
+```powershell
+.\.venv\Scripts\python.exe -m arip.ingestion.run faa_regulations
+```
+
+Start the download:
+
+```powershell
+.\.venv\Scripts\python.exe -m arip.ingestion.run faa_regulations --start
+```
+
+The file is saved in `data/raw/ecfr/`, which Git ignores. A second run downloads only what is missing.
 
 ### Run the checks
 
