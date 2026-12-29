@@ -7,3 +7,6 @@ pydantic==2.14.4
 
 # Reads settings from the .env file and the environment, and checks them with pydantic.
 pydantic-settings==2.16.4
+
+# Downloads files from the approved websites, with time limits and control over redirects.
+httpx==0.29.0

@@ -1,6 +1,7 @@
 """Errors that ARIP raises for its own problems."""
 
 
+# The family name of all ARIP errors. Every error below is a child of this one.
 class AripError(Exception):
     """Parent of every ARIP error.
 
@@ -19,4 +20,24 @@ class ConfigurationError(AripError):
 
     Example:
         >>> raise ConfigurationError("LOG_LEVEL is not valid")
+    """
+
+
+# Raised before a request is sent, so that a wrong address never leaves this computer.
+class AddressNotAllowedError(AripError):
+    """An address must not be opened.
+
+    It is outside the approved websites of its source, or robots.txt refuses it.
+
+    Example:
+        >>> raise AddressNotAllowedError("Address not allowed for ecfr: http://example.com")
+    """
+
+
+# Raised when a file could not be saved completely, so that it is never used by mistake.
+class DownloadError(AripError):
+    """A file could not be downloaded or saved.
+
+    Example:
+        >>> raise DownloadError("HTTP 404: https://www.faa.gov/missing.pdf")
     """

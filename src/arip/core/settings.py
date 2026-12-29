@@ -10,6 +10,7 @@ from arip.core.exceptions import ConfigurationError
 from arip.core.logger import DEFAULT_LOG_DIR
 
 
+# BaseSettings fills each field from the environment or .env and checks its type.
 class Settings(BaseSettings):
     """Every setting that ARIP uses, with its type and default value.
 
@@ -31,6 +32,7 @@ class Settings(BaseSettings):
 
     # Only these names are accepted, so a spelling mistake is found at the start.
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    # The text from .env is changed into a Path, which works on every system.
     log_dir: Path = DEFAULT_LOG_DIR
 
 
@@ -49,8 +51,9 @@ def load_settings() -> Settings:
         >>> settings = load_settings()
         >>> configure_logging(settings.log_level, settings.log_dir)
     """
+    # Reading and checking happen together, when the object is created.
     try:
-        return Settings()
+        return Settings()  # All values are correct
     except ValidationError as error:
         # Give the names as they are written in .env, for example ARIP_LOG_LEVEL.
         names = ", ".join(f"ARIP_{item['loc'][0]}".upper() for item in error.errors())

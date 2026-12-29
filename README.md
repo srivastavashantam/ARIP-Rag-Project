@@ -110,7 +110,7 @@ flowchart TD
 | FAA (United States) | Regulations, Airworthiness Directives and Advisory Circulars |
 | EASA (European Union) | Selected Airworthiness Directives and Easy Access Rules |
 | DGCA (India) | Civil Aviation Requirements |
-| SKYbrary | Guidance only, shown separately from the authorities |
+| FAA guidance | Aeronautical Information Manual and handbooks, always marked as guidance |
 
 Availability and terms of use are checked before a source is added.
 
@@ -176,7 +176,7 @@ This example shows the planned format. It was written by hand and was **not prod
 | Stage | State |
 |---|---|
 | Project foundation: settings, logging, errors, tests | ✅ Complete |
-| Load and check regulatory documents | ⏭️ Next |
+| Load and check regulatory documents | 🔄 In progress |
 | Build the evaluation questions | Planned |
 | Compare chunking and search methods | Planned |
 | Generate answers and verify citations | Planned |
@@ -187,12 +187,16 @@ This example shows the planned format. It was written by hand and was **not prod
 - Settings from a `.env` file or the environment, checked when they are loaded
 - Logging to the terminal and a rotating file, with an ID for each run
 - Error messages that name a wrong setting without showing its value
+- A downloader that opens only approved websites, follows `robots.txt`, waits between requests and calculates a SHA-256 fingerprint
 - Unit tests, linting and strict type checks
 
 ```text
-src/arip/core/   Settings, logging and errors
-tests/unit/      Unit tests
+src/arip/core/        Settings, logging and errors
+src/arip/ingestion/   Approved sources, robots.txt rules and the downloader
+tests/unit/           Unit tests
 ```
+
+No regulatory documents are loaded yet.
 
 ## Setup
 
