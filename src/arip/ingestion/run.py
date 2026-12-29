@@ -15,6 +15,8 @@ from arip.core.logger import configure_logging
 from arip.core.settings import load_settings
 from arip.ingestion.downloader import Downloader, PlannedFile
 from arip.ingestion.easa_rules import plan_easa_rules
+from arip.ingestion.faa_aim import plan_faa_aim
+from arip.ingestion.faa_handbooks import plan_faa_handbooks
 from arip.ingestion.faa_regulations import plan_faa_regulations
 from arip.ingestion.progress import ProgressBar
 from arip.ingestion.sources import SOURCES
@@ -34,6 +36,8 @@ MAX_FAILURES_IN_A_ROW = 5
 PLANS: dict[str, tuple[str, Callable[[Downloader, Path], list[PlannedFile]]]] = {
     "faa_regulations": ("ecfr", plan_faa_regulations),  # Title 14 of the CFR
     "easa_rules": ("easa", plan_easa_rules),  # Air operations and maintenance
+    "faa_aim": ("faa_guidance", plan_faa_aim),  # Official guide for pilots
+    "faa_handbooks": ("faa_guidance", plan_faa_handbooks),  # Training books, only guidance
 }
 
 
