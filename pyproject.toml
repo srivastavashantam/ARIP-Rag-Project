@@ -1,0 +1,31 @@
+# Project details, used by pip to install ARIP.
+[project]
+name = "arip"
+version = "0.1.0"
+description = "Evidence-grounded retrieval and citation of aviation regulations."
+requires-python = "==3.13.*"
+
+# The tool that prepares src/arip for installation.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E",  # style errors
+    "F",  # likely mistakes, such as unused imports
+    "I",  # import order
+    "B",  # common bugs
+    "UP", # outdated Python syntax
+    "D",  # missing or badly written docstrings
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+# Every function must have complete type hints.
+[tool.mypy]
+strict = true
