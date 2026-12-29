@@ -1,0 +1,9 @@
+# Libraries that ARIP needs to run. Developer tools are in requirements-dev.txt.
+# Install with: python -m pip install -r requirements.txt
+# Exact versions (==) give every computer the same libraries and the same results.
+
+# Checks that data has the right type and shape, such as a number or a date.
+pydantic==2.14.4
+
+# Reads settings from the .env file and the environment, and checks them with pydantic.
+pydantic-settings==2.16.4
