@@ -1,0 +1,13 @@
+# Developer tools for ARIP. They check the code and are not needed to run it.
+# Install with: python -m pip install -r requirements-dev.txt
+# Exact versions (==) give every computer the same tools and the same results.
+
+# Formats the code and finds common mistakes, such as unused imports.
+ruff==0.17.8
+
+# Checks type hints before the code runs. For example, it reports text
+# passed to a function that expects a number.
+mypy==2.5.0
+
+# Runs the automated tests, which show whether a change broke something.
+pytest==9.2.0
