@@ -14,6 +14,7 @@ from arip.core.exceptions import AripError, ConfigurationError, DownloadError
 from arip.core.logger import configure_logging
 from arip.core.settings import load_settings
 from arip.ingestion.downloader import Downloader, PlannedFile
+from arip.ingestion.easa_rules import plan_easa_rules
 from arip.ingestion.faa_regulations import plan_faa_regulations
 from arip.ingestion.progress import ProgressBar
 from arip.ingestion.sources import SOURCES
@@ -31,7 +32,8 @@ MAX_FAILURES_IN_A_ROW = 5
 # Each data set: its source, and the function that lists its files.
 # A new data set needs only one new line here.
 PLANS: dict[str, tuple[str, Callable[[Downloader, Path], list[PlannedFile]]]] = {
-    "faa_regulations": ("ecfr", plan_faa_regulations),
+    "faa_regulations": ("ecfr", plan_faa_regulations),  # Title 14 of the CFR
+    "easa_rules": ("easa", plan_easa_rules),  # Air operations and maintenance
 }
 
 
