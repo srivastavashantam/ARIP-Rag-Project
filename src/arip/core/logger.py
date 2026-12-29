@@ -3,11 +3,12 @@
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from uuid import uuid4
 
-# Layout of one log line: time | level | module name | message.
-# Example: 2026-12-29 17:30:00 | INFO     | arip.ingestion | Loaded 25 documents
-# "-8s" pads the level to 8 characters, so the columns line up.
-LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
+# Layout of one log line: time | run ID | level | module name | message.
+# Example: 2026-12-29 17:30:00 | 4f2a9c1b | INFO     | arip.ingestion       | Loaded 25 documents
+# "-8s" and "-20s" pad the text to a fixed width, so the columns line up.
+LOG_FORMAT = "%(asctime)s | %(run_id)s | %(levelname)-8s | %(name)-20s | %(message)s"
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 # A relative path: the folder is created where the program is started.
@@ -16,6 +17,15 @@ DEFAULT_LOG_DIR = Path("logs")
 # Together these limit the logs to about 30 MB: one current file and five old ones.
 MAX_FILE_BYTES = 5_000_000  # Start a new file at about 5 MB
 OLD_FILES_TO_KEEP = 5  # The oldest file is deleted after this
+
+
+def _write_run_header(handler: logging.Handler, run_id: str) -> None:
+    """Write a divider with the run ID, so that each run is easy to find."""
+    line = "=" * 80
+    header = f"\n{line}\n RUN {run_id}\n{line}"
+    # Only the header itself is written, without the time and level columns.
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    handler.emit(logging.makeLogRecord({"msg": header}))
 
 
 def configure_logging(level: str = "INFO", log_dir: Path = DEFAULT_LOG_DIR) -> None:
@@ -48,12 +58,17 @@ def configure_logging(level: str = "INFO", log_dir: Path = DEFAULT_LOG_DIR) -> N
     if logger.handlers:
         return
 
-    # Both handlers use the same layout.
-    formatter = logging.Formatter(LOG_FORMAT, DATE_FORMAT)
+    # Every start of the program gets a new ID, for example 4f2a9c1b. It is random,
+    # so two programs that start together do not share a number.
+    run_id = uuid4().hex[:8]
+
+    # Both handlers use the same layout. "defaults" adds the run ID to every line.
+    formatter = logging.Formatter(LOG_FORMAT, DATE_FORMAT, defaults={"run_id": run_id})
 
     # Handler 1: the terminal. It is added first, so that it can show a warning
     # if the log file below cannot be opened.
     terminal = logging.StreamHandler()
+    _write_run_header(terminal, run_id)
     terminal.setFormatter(formatter)
     logger.addHandler(terminal)
 
@@ -74,5 +89,6 @@ def configure_logging(level: str = "INFO", log_dir: Path = DEFAULT_LOG_DIR) -> N
         logger.warning("Cannot write logs to %s: %s", log_dir, error)
         return
 
+    _write_run_header(file, run_id)
     file.setFormatter(formatter)
     logger.addHandler(file)

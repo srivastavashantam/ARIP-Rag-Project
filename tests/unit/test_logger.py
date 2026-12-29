@@ -9,15 +9,20 @@ import pytest
 from arip.core.logger import configure_logging
 
 
-@pytest.fixture(autouse=True)
-def clean_logger() -> Iterator[None]:
-    """Remove the ARIP handlers after each test, so tests do not affect each other."""
-    yield  # The test runs here
+def remove_handlers() -> None:
+    """Return the ARIP logger to its state before a program starts."""
     logger = logging.getLogger("arip")
     for handler in list(logger.handlers):
         # Close the file, because Windows cannot delete a file that is open.
         handler.close()
         logger.removeHandler(handler)
+
+
+@pytest.fixture(autouse=True)
+def clean_logger() -> Iterator[None]:
+    """Remove the ARIP handlers after each test, so tests do not affect each other."""
+    yield  # The test runs here
+    remove_handlers()
 
 
 def test_message_goes_to_terminal_and_file(
@@ -48,6 +53,25 @@ def test_second_call_does_not_repeat_messages(tmp_path: Path) -> None:
     logging.getLogger("arip.demo").info("Only once")
 
     assert (tmp_path / "arip.log").read_text(encoding="utf-8").count("Only once") == 1
+
+
+def test_each_run_has_its_own_id(tmp_path: Path) -> None:
+    """Two runs get different IDs, and each message carries the ID of its run."""
+    for message in ("First run", "Second run"):
+        configure_logging("INFO", log_dir=tmp_path)
+        logging.getLogger("arip.demo").info(message)
+        remove_handlers()  # The next loop then behaves like a new program
+
+    lines = (tmp_path / "arip.log").read_text(encoding="utf-8").splitlines()
+    # A header line is " RUN 4f2a9c1b", so the ID is its last word.
+    first_id, second_id = [line.split()[-1] for line in lines if line.startswith(" RUN ")]
+    assert first_id != second_id
+
+    # Each message is found once, and its line contains the ID of the same run.
+    [first_line] = [line for line in lines if line.endswith("First run")]
+    [second_line] = [line for line in lines if line.endswith("Second run")]
+    assert f"| {first_id} |" in first_line
+    assert f"| {second_id} |" in second_line
 
 
 def test_program_continues_without_a_log_file(
