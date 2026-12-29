@@ -188,7 +188,7 @@ This example shows the planned format. It was written by hand and was **not prod
 - Logging to the terminal and a rotating file, with an ID for each run
 - Error messages that name a wrong setting without showing its value
 - A downloader that opens only approved websites, follows `robots.txt`, waits between requests and records the address, time and SHA-256 fingerprint of each file
-- A download program that shows the number of files first, then a progress bar. It covers the FAA regulations (Title 14 of the CFR), the EASA Easy Access Rules for Air Operations and Continuing Airworthiness, and the FAA Aeronautical Information Manual and handbooks
+- A download program that shows the number of files first, then a progress bar. It covers the FAA regulations (Title 14 of the CFR), the EASA Easy Access Rules for Air Operations and Continuing Airworthiness, the FAA Aeronautical Information Manual and handbooks, and the current FAA Advisory Circulars
 - Unit tests, linting and strict type checks
 
 ```text
@@ -241,6 +241,8 @@ Each run gets its own header and ID, in the terminal and in `logs/arip.log`:
 | `easa_rules` | EASA Easy Access Rules (XML and PDF) | `data/raw/easa/` |
 | `faa_aim` | FAA Aeronautical Information Manual, guidance only (HTML and PDF) | `data/raw/faa_guidance/` |
 | `faa_handbooks` | FAA aviation handbooks, guidance only (PDF) | `data/raw/faa_guidance/` |
+| `faa_ac_pages` | The FAA page of each current Advisory Circular (HTML). Download this before `faa_acs` | `data/raw/faa_ac/` |
+| `faa_acs` | Current FAA Advisory Circulars, advisory only (PDF) | `data/raw/faa_ac/` |
 
 Show the number of files and their size. This does not download the documents:
 
