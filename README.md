@@ -188,7 +188,7 @@ This example shows the planned format. It was written by hand and was **not prod
 - Logging to the terminal and a rotating file, with an ID for each run
 - Error messages that name a wrong setting without showing its value
 - A downloader that opens only approved websites, follows `robots.txt`, waits between requests and records the address, time and SHA-256 fingerprint of each file
-- A download program that shows the number of files first, then a progress bar. The FAA regulations (Title 14 of the CFR) are the first source
+- A download program that shows the number of files first, then a progress bar. It covers the FAA regulations (Title 14 of the CFR) and the EASA Easy Access Rules for Air Operations and Continuing Airworthiness
 - Unit tests, linting and strict type checks
 
 ```text
@@ -233,9 +233,14 @@ Each run gets its own header and ID, in the terminal and in `logs/arip.log`:
 2026-12-29 20:58:37 | fdf6d0ba | INFO     | arip.demo            | Hello from ARIP
 ```
 
-### Download the FAA regulations
+### Download the documents
 
-Show the number of files and their size. This does not download the regulations:
+| Data set | Content | Folder |
+|---|---|---|
+| `faa_regulations` | FAA regulations, Title 14 of the CFR (XML) | `data/raw/ecfr/` |
+| `easa_rules` | EASA Easy Access Rules (XML and PDF) | `data/raw/easa/` |
+
+Show the number of files and their size. This does not download the documents:
 
 ```powershell
 .\.venv\Scripts\python.exe -m arip.ingestion.run faa_regulations
@@ -247,7 +252,7 @@ Start the download:
 .\.venv\Scripts\python.exe -m arip.ingestion.run faa_regulations --start
 ```
 
-The file is saved in `data/raw/ecfr/`, which Git ignores. A second run downloads only what is missing.
+Git ignores the `data` folder. A second run downloads only what is missing.
 
 ### Run the checks
 
