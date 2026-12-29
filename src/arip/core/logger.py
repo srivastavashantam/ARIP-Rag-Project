@@ -9,7 +9,7 @@ from uuid import uuid4
 # Example: 2026-12-29 17:30:00 | 4f2a9c1b | INFO     | arip.ingestion       | Loaded 25 documents
 # "-8s" and "-20s" pad the text to a fixed width, so the columns line up.
 LOG_FORMAT = "%(asctime)s | %(run_id)s | %(levelname)-8s | %(name)-20s | %(message)s"
-DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+DATE_FORMAT = "%Y-%m-%d %H:%M:%S"  # Year-month-day first, so that lines sort by time
 
 # A relative path: the folder is created where the program is started.
 DEFAULT_LOG_DIR = Path("logs")
@@ -21,7 +21,8 @@ OLD_FILES_TO_KEEP = 5  # The oldest file is deleted after this
 
 def _write_run_header(handler: logging.Handler, run_id: str) -> None:
     """Write a divider with the run ID, so that each run is easy to find."""
-    line = "=" * 80
+    line = "=" * 80  # A line of 80 "=" signs
+    # The empty first line separates this run from the one before it.
     header = f"\n{line}\n RUN {run_id}\n{line}"
     # Only the header itself is written, without the time and level columns.
     handler.setFormatter(logging.Formatter("%(message)s"))
@@ -56,7 +57,7 @@ def configure_logging(level: str = "INFO", log_dir: Path = DEFAULT_LOG_DIR) -> N
     # A handler decides where messages go. If the handlers already exist, stop here,
     # because adding them again would repeat every message.
     if logger.handlers:
-        return
+        return  # The setup is already done
 
     # Every start of the program gets a new ID, for example 4f2a9c1b. It is random,
     # so two programs that start together do not share a number.
@@ -87,8 +88,9 @@ def configure_logging(level: str = "INFO", log_dir: Path = DEFAULT_LOG_DIR) -> N
     except OSError as error:
         # Report the problem and continue with the terminal only.
         logger.warning("Cannot write logs to %s: %s", log_dir, error)
-        return
+        return  # Without a file, the lines below have nothing to set up
 
+    # The file gets the same header and layout as the terminal.
     _write_run_header(file, run_id)
     file.setFormatter(formatter)
     logger.addHandler(file)
