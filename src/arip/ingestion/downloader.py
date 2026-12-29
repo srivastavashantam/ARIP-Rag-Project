@@ -1,9 +1,10 @@
 """Download files from the approved sources, slowly and safely."""
 
 import hashlib
+import json
 import logging
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,6 +35,29 @@ TEMPORARY_STATUS = frozenset({429, 500, 502, 503, 504})
 
 # Not found, or removed: the website has no robots.txt and therefore no rules.
 NO_ROBOTS_STATUS = frozenset({404, 410})
+
+# The list of all downloads. It stands in the same folder as the files.
+RECORD_FILE = "downloads.jsonl"
+
+
+# Each source creates a list of these, so the number of files is known before the start.
+class PlannedFile(BaseModel):
+    """One file that shall be downloaded.
+
+    Attributes:
+        url: The address of the file.
+        path: Where to save it. Missing folders are created.
+        size_bytes: The size in the source list, or None if the list has no size.
+        accept: The wanted format, for example "application/json". Some websites offer
+            one address in several formats.
+    """
+
+    model_config = ConfigDict(frozen=True)  # The plan cannot change during the download
+
+    url: str  # Checked before the request, not here
+    path: Path  # An existing file is never replaced
+    size_bytes: int | None = None  # A different size means that the file is not complete
+    accept: str = "*/*"  # Any format
 
 
 # This record is kept with the file, so that its origin can always be proved.
@@ -76,7 +100,7 @@ class Downloader:
 
     Example:
         >>> with Downloader(SOURCES["faa_ac"]) as downloader:
-        ...     file = downloader.fetch(url, Path("data/raw/faa_ac/AC-117-3.pdf"))
+        ...     downloader.fetch(PlannedFile(url=url, path=Path("data/raw/faa_ac/1.pdf")))
     """
 
     def __init__(self, source: Source, transport: httpx.BaseTransport | None = None) -> None:
@@ -113,12 +137,14 @@ class Downloader:
         # The error details are not used here, so an error continues to the caller.
         self._client.close()
 
-    def fetch(self, url: str, target: Path) -> DownloadedFile:
+    def fetch(
+        self, plan: PlannedFile, on_bytes: Callable[[int], None] | None = None
+    ) -> DownloadedFile:
         """Download one file and save it unchanged.
 
         Args:
-            url: The address of the file.
-            target: Where to save it. Missing folders are created.
+            plan: The address, the place and, if known, the size of the file.
+            on_bytes: Called with the number of saved bytes, for a progress bar.
 
         Returns:
             The details of the saved file.
@@ -126,14 +152,14 @@ class Downloader:
         Raises:
             AddressNotAllowedError: If the address or a redirect is not approved, or
                 robots.txt refuses it.
-            DownloadError: If the file already exists or cannot be downloaded, or
-                robots.txt cannot be read.
+            DownloadError: If the file already exists, cannot be downloaded or has a
+                wrong size, or robots.txt cannot be read.
         """
-        logger.info("Download started: %s", url)
+        logger.info("Download started: %s", plan.url)
 
         # This function reports the result. The work itself is in _try_several_times.
         try:
-            file = self._try_several_times(url, target)
+            file = self._try_several_times(plan, on_bytes)
         # An ARIP error already has a clear message, so it only needs a log line.
         except AripError as error:
             logger.error("Download failed: %s", error)
@@ -141,62 +167,73 @@ class Downloader:
         # HTTPError: broken data. InvalidURL: an address that httpx cannot read.
         # OSError: a full disk or a missing permission.
         except (httpx.HTTPError, httpx.InvalidURL, OSError) as error:
-            logger.error("Download failed: %s: %s", url, error)
+            logger.error("Download failed: %s: %s", plan.url, error)
             # Callers then handle one kind of error. "from error" keeps the real reason.
-            raise DownloadError(f"Cannot download or save {url}: {error}") from error
+            raise DownloadError(f"Cannot download or save {plan.url}: {error}") from error
 
         # Only a complete file reaches this line.
-        logger.info("Download finished: %s (%d bytes)", target.name, file.size_bytes)
+        logger.info("Download finished: %s (%d bytes)", plan.path.name, file.size_bytes)
         return file  # The proof of this download
 
-    def _try_several_times(self, url: str, target: Path) -> DownloadedFile:
+    def _try_several_times(
+        self, plan: PlannedFile, on_bytes: Callable[[int], None] | None
+    ) -> DownloadedFile:
         """Repeat the download after a short problem, with a longer wait each time."""
         # An original is never replaced, because an older version can still be needed.
-        if target.exists():
-            raise DownloadError(f"File already exists: {target}")
+        if plan.path.exists():
+            raise DownloadError(f"File already exists: {plan.path}")
 
         # Try up to three times. The first success ends the loop.
         for attempt in range(1, MAX_ATTEMPTS + 1):
             # A success leaves the function here.
             try:
-                return self._open_and_save(url, target)
+                return self._open_and_save(plan, on_bytes)
             # TransportError covers a lost connection and an answer that takes too long.
             except (_TemporaryError, httpx.TransportError) as error:
                 logger.warning("Attempt %d of %d failed: %s", attempt, MAX_ATTEMPTS, error)
                 # After the last attempt, stop. "from error" keeps the real reason.
                 if attempt == MAX_ATTEMPTS:
-                    raise DownloadError(f"No success after {attempt} attempts: {url}") from error
+                    raise DownloadError(
+                        f"No success after {attempt} attempts: {plan.url}"
+                    ) from error
                 time.sleep(5 * attempt)  # Wait 5 seconds, then 10 seconds
 
         # This line can never run. It tells the type checker that nothing is missing.
         raise AssertionError("The loop always returns or raises")
 
-    def _open_and_save(self, url: str, target: Path) -> DownloadedFile:
+    def _open_and_save(
+        self, plan: PlannedFile, on_bytes: Callable[[int], None] | None
+    ) -> DownloadedFile:
         """Open the file and save it."""
         # The connection is closed at the end of this block, also after an error.
-        with self._open(url) as response:
+        with self._open(plan.url, accept=plan.accept) as response:
             # Any other answer than 200 (OK) is final. An error page is never saved.
             if response.status_code != httpx.codes.OK:
                 raise DownloadError(f"HTTP {response.status_code}: {response.url}")
 
             # The answer is the file itself: save it and return its proof.
-            sha256, size = _save(response, target)
-            return DownloadedFile(
-                url=url,
+            sha256, size = _save(response, plan, on_bytes)
+            file = DownloadedFile(
+                url=plan.url,
                 final_url=str(response.url),  # The address after all redirects
-                path=target,
+                path=plan.path,
                 sha256=sha256,
                 size_bytes=size,
                 retrieved_at=datetime.now(UTC),  # UTC is the same in every country
             )
+            _write_record(file)  # The proof must still exist after the program ends
+            return file
 
     # contextmanager makes this function usable in a "with" block.
     @contextmanager
-    def _open(self, url: str, *, check_robots: bool = True) -> Iterator[httpx.Response]:
+    def _open(
+        self, url: str, *, accept: str = "*/*", check_robots: bool = True
+    ) -> Iterator[httpx.Response]:
         """Follow the redirects and give the final answer of the website.
 
         Args:
             url: The first address.
+            accept: The wanted format.
             check_robots: False only for robots.txt itself, which is always open.
         """
         address = url  # Changes when the website sends the program to another address
@@ -211,7 +248,7 @@ class Downloader:
             self._wait_for_turn()
 
             # "stream" opens the answer without loading the whole file into the memory.
-            with self._client.stream("GET", address) as response:
+            with self._client.stream("GET", address, headers={"Accept": accept}) as response:
                 # The website names a new address: go back to the start of the loop.
                 if response.next_request is not None:
                     address = str(response.next_request.url)
@@ -283,8 +320,11 @@ class Downloader:
         self._last_request = time.monotonic()
 
 
-def _save(response: httpx.Response, target: Path) -> tuple[str, int]:
+def _save(
+    response: httpx.Response, plan: PlannedFile, on_bytes: Callable[[int], None] | None
+) -> tuple[str, int]:
     """Save the answer in small parts and return its fingerprint and size."""
+    target = plan.path  # The final place of the file
     # Create the folder, and its parents, if they are missing.
     target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -310,10 +350,19 @@ def _save(response: httpx.Response, target: Path) -> tuple[str, int]:
                 # The same bytes go into the fingerprint and into the file.
                 fingerprint.update(block)
                 file.write(block)
+                # A progress bar is optional.
+                if on_bytes is not None:
+                    on_bytes(size)
 
         # An empty file has no rule in it, so it counts as a failure.
         if size == 0:
             raise DownloadError(f"File is empty: {target.name}")
+
+        # Some lists give the size. A different one means that something is missing.
+        if plan.size_bytes not in (None, size):
+            raise DownloadError(
+                f"{target.name} has {size} bytes, but the list says {plan.size_bytes}"
+            )
 
         part.rename(target)  # Only a complete file gets the real name
     finally:
@@ -321,3 +370,19 @@ def _save(response: httpx.Response, target: Path) -> tuple[str, int]:
 
     # hexdigest() gives the fingerprint as 64 letters and digits.
     return fingerprint.hexdigest(), size
+
+
+def _write_record(file: DownloadedFile) -> None:
+    """Add one line about a saved file to the list of downloads."""
+    # Only the file name is written, so the folder can be moved to another computer.
+    record = file.model_dump(mode="json") | {"path": file.path.name}
+
+    # A full disk can stop the writing. The caller changes the error to a DownloadError.
+    try:
+        # "a" adds a line at the end, so the older lines never change.
+        with file.path.with_name(RECORD_FILE).open("a", encoding="utf-8") as records:
+            records.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        # A file without a proof must not stay, because it would look complete.
+        file.path.unlink(missing_ok=True)
+        raise  # The same error continues to "fetch"
