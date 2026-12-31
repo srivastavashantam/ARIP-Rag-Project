@@ -6,8 +6,8 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from arip.core.exceptions import DownloadError
+from arip.core.web_page import Link, PageReader, clean
 from arip.ingestion.downloader import Downloader, PlannedFile
-from arip.ingestion.web_page import Link, PageReader, clean
 
 # The page with the table of all handbooks: number, title and year.
 LIST_URL = "https://www.faa.gov/regulations_policies/handbooks_manuals/aviation"

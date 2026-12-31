@@ -30,6 +30,11 @@ convention = "google"
 [tool.mypy]
 strict = true
 
+# This library has no type hints of its own. Only this one library is excluded.
+[[tool.mypy.overrides]]
+module = "pypdfium2.*"
+ignore_missing_imports = true
+
 # "strict" makes pytest stop on configuration mistakes instead of ignoring them.
 [tool.pytest]
 testpaths = ["tests"]
