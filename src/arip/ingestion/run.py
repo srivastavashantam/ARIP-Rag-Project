@@ -18,6 +18,7 @@ from arip.ingestion.downloader import Downloader, PlannedFile
 from arip.ingestion.easa_rules import plan_easa_rules
 from arip.ingestion.faa_aim import plan_faa_aim
 from arip.ingestion.faa_circulars import plan_faa_ac_pages, plan_faa_acs
+from arip.ingestion.faa_directives import plan_faa_directives
 from arip.ingestion.faa_handbooks import plan_faa_handbooks
 from arip.ingestion.faa_regulations import plan_faa_regulations
 from arip.ingestion.progress import ProgressBar
@@ -43,6 +44,7 @@ PLANS: dict[str, tuple[str, Callable[[Downloader, Path], list[PlannedFile]]]] = 
     "faa_ac_pages": ("faa_ac", plan_faa_ac_pages),  # Step 1 of the ACs: links to the files
     "faa_acs": ("faa_ac", plan_faa_acs),  # Step 2: Advisory Circulars, not mandatory
     "dgca_cars": ("dgca", plan_dgca_cars),  # Civil Aviation Requirements of India
+    "faa_directives": ("faa_ad", plan_faa_directives),  # Mandatory work on aircraft
 }
 
 
