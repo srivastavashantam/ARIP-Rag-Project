@@ -96,7 +96,18 @@ def test_directives_are_loaded(raw: Path, tmp_path: Path) -> None:
     """A replaced directive is marked, and one for old aircraft is left out."""
     with Database(tmp_path / "test.db") as database:  # The real storage with an empty file
         counts = load_source("faa_directives", raw, database)  # The first load
-        assert counts == {"new": 2, "skipped": 1, "failed files": 0}
+        # These numbers are recorded in MLflow.
+        assert counts["characters"] > 0
+        del counts["characters"]  # It depends on every word of the small files
+        assert counts == {
+            "new": 2,
+            "skipped": 1,
+            "failed files": 0,
+            "files": 3,
+            "documents": 2,
+            "sections": 8,  # Each of the two has the order, the first line, (b) and (c)
+            "without full text": 0,
+        }
         # The second load finds the same documents.
         assert load_source("faa_directives", raw, database)["unchanged"] == 2
 
@@ -168,7 +179,8 @@ def test_circulars_are_chosen_by_their_series(
         save(f"faa_ac/files/{name}/AC.pdf", pdf.read_text("latin-1"))
     with Database(tmp_path / "test.db") as database:  # The real storage with an empty file
         counts = load_source("faa_acs", raw, database)  # Only the first AC is used
-    assert counts == {"new": 1, "skipped": 0, "failed files": 0}
+    assert (counts["new"], counts["skipped"], counts["failed files"]) == (1, 0, 0)
+    assert (counts["files"], counts["without full text"]) == (1, 1)  # The file has one word
     assert "ACs without a saved page: 1-1" in caplog.text
 
 
@@ -241,6 +253,11 @@ def test_the_program_reports_a_failure(
     monkeypatch.setattr("arip.ingestion.run.configure_logging", lambda level, folder: None)
     monkeypatch.setattr(load, "DATABASE", tmp_path / "test.db")
     monkeypatch.setattr(load, "RAW_FOLDER", tmp_path / "raw")
+    runs: list[tuple[str, bool]] = []  # What would be saved in MLflow
+    monkeypatch.setattr(
+        load, "record_run", lambda group, name, **facts: runs.append((name, facts["success"]))
+    )
     assert load.main(["all"]) == 1
+    assert runs == [(name, False) for name in load.SOURCES]  # A failure is recorded as well
     # Every source was tried, although the first one failed.
     assert "faa_aim: " in caplog.text and "easa_rules: " in caplog.text

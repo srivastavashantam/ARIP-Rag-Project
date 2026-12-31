@@ -13,3 +13,7 @@ httpx==0.29.0
 
 # Reads the text of PDF files, page by page. It uses the PDF engine of the Chrome browser.
 pypdfium2==5.16.1
+
+# Records each document load and each experiment, and shows them in the browser.
+# It runs only on this computer.
+mlflow==3.19.0

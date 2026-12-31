@@ -12,6 +12,7 @@ import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import NamedTuple
@@ -23,6 +24,7 @@ from arip.core.web_page import PageReader, clean
 from arip.ingestion.faa_directives import FLEET, list_fleet_files
 from arip.ingestion.progress import ProgressBar
 from arip.ingestion.run import RAW_FOLDER, run_safely
+from arip.monitoring.tracking import record_run
 from arip.parsing.dgca_cars import parse_dgca_car, read_car_list
 from arip.parsing.easa_directives import parse_easa_directive
 from arip.parsing.easa_rules import parse_easa_rules
@@ -37,6 +39,7 @@ from arip.storage.database import Database, Link, LoadedDocument, ReviewItem
 logger = logging.getLogger("arip.ingestion.load")
 
 DATABASE = Path("data/arip.db")  # "data" is ignored by Git
+EXPERIMENT = "document-loading"  # All loads stand together in MLflow
 
 # These ACs are not for an airline with transport aircraft (decision of 2026-12-31):
 # small airplanes (23), helicopters (27, 29), airports (150) and other equipment.
@@ -221,7 +224,8 @@ def load_source(source: str, raw: Path, database: Database) -> Counter[str]:
         database: The open database.
 
     Returns:
-        How many documents are new, changed, unchanged, skipped and failed.
+        How many documents are new, changed, unchanged, skipped and failed, and the size of
+        the source.
 
     Raises:
         AripError: If the list of files cannot be read or nothing can be saved.
@@ -271,8 +275,9 @@ def load_source(source: str, raw: Path, database: Database) -> Counter[str]:
     )
     counts["skipped"] = len(documents) - len(kept)  # The documents that were left out
     counts["failed files"] = failed  # The caller uses this number for the result of the program
+    counts["files"] = len(jobs)  # The number of files that were chosen
     _report(source, kept, counts)
-    return counts  # Also used by the tests
+    return counts  # The caller records these numbers
 
 
 def _choose(source: str, documents: list[Document], problems: list[ReviewItem]) -> list[Document]:
@@ -404,7 +409,7 @@ def _records(raw: Path, *folders: Path) -> dict[str, SourceFile]:
 
 
 def _report(source: str, documents: list[Document], counts: Counter[str]) -> None:
-    """Write the result into the log."""
+    """Write the result into the log, and add the size of the source to the numbers."""
     # A sudden change of this number would show a problem.
     letters = sum(len(section.text) for document in documents for section in document.sections)
     sections = sum(len(document.sections) for document in documents)  # The parts that can be cited
@@ -417,8 +422,15 @@ def _report(source: str, documents: list[Document], counts: Counter[str]) -> Non
         letters / 1e6,
     )
     # These documents exist in ARIP, but their text does not.
-    if incomplete := sum(not document.complete for document in documents):
+    incomplete = sum(not document.complete for document in documents)
+    # Zero is the normal case and needs no message.
+    if incomplete:
         logger.warning("%s: %d documents without their full text", source, incomplete)
+    # A sudden change of these numbers between two loads would show a problem.
+    counts["documents"] = len(documents)
+    counts["sections"] = sections  # The parts that can be cited
+    counts["characters"] = letters  # All words together
+    counts["without full text"] = incomplete  # Such as scans, and the EASA directives
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -445,12 +457,26 @@ def _load(names: list[str]) -> bool:
     good = True  # It becomes False after the first problem
     with Database(DATABASE) as database:  # The file is closed also after an error
         for name in names:
+            started = datetime.now(UTC)  # Needed for the duration
+            counts: Counter[str] = Counter()  # It stays empty if the source cannot be loaded
             # The other sources are independent, so they are still loaded.
             try:
-                good = load_source(name, RAW_FOLDER, database)["failed files"] == 0 and good
+                counts = load_source(name, RAW_FOLDER, database)
+                # One damaged file already makes the load incomplete
+                success = counts["failed files"] == 0
             except AripError as error:
                 logger.error("%s: %s", name, error)
-                good = False  # The program reports a failure at its end
+                success = False  # Nothing of this source was saved
+            good = good and success  # One failure is enough for a warning at the end
+            # A failed load is recorded as well, so that it can be found later.
+            record_run(
+                EXPERIMENT,
+                name,
+                started=started,
+                settings={"source": name},
+                results=counts,
+                success=success,
+            )
     return good  # True if every source was read without a failure
 
 

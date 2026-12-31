@@ -192,6 +192,7 @@ This example shows the planned format. It was written by hand and was **not prod
 - A parser for each source that finds the sections, the full paragraph labels, such as `(a)(3)(ii)`, the dates, the legal status and the applicability
 - A comparison of the FAA regulations, EASA rules, AIM and FAA directives with a second reading of the same file. Each difference goes to a review list
 - A SQLite database with every version of a document, its sections, its origin, the documents that it names and the points that a person must check
+- A record of each load in MLflow, with its numbers, duration and result. It stays on your computer
 - Unit and integration tests, linting and strict type checks
 
 ```text
@@ -199,6 +200,7 @@ src/arip/core/        Settings, logging, errors and the common form of a documen
 src/arip/ingestion/   Approved sources, robots.txt rules, the download program and the load program
 src/arip/parsing/     One parser for each source, paragraph labels and the comparison
 src/arip/storage/     The SQLite database
+src/arip/monitoring/  Records of the runs in MLflow
 tests/unit/           Unit tests
 tests/integration/    Tests from the downloaded file to the database
 ```
@@ -294,6 +296,16 @@ This reads the downloaded files, checks them and saves them in `data/arip.db`. I
 The load can be repeated at any time. Unchanged documents are not saved again, and a changed document gets a new version. A file that cannot be read is reported and does not stop the others.
 
 Small airplanes, helicopters, airports and older models of the Boeing 737 are left out. The table `review_items` names each directive that was left out and each point that a person must check.
+
+### See the recorded runs
+
+Each load is recorded in `data/mlflow.db`. Show the records:
+
+```powershell
+.\.venv\Scripts\python.exe -m arip.monitoring.tracking
+```
+
+Then open `http://127.0.0.1:5000` in the browser and choose `document-loading`. Stop with Ctrl + C. Only your computer can open the page, and ARIP switches off the usage data that MLflow sends by default.
 
 ### Run the checks
 
