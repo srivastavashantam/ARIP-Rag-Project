@@ -187,16 +187,17 @@ This example shows the planned format. It was written by hand and was **not prod
 - Settings from a `.env` file or the environment, checked when they are loaded
 - Logging to the terminal and a rotating file, with an ID for each run
 - Error messages that name a wrong setting without showing its value
-- A downloader that opens only approved websites, follows `robots.txt`, waits between requests and calculates a SHA-256 fingerprint
+- A downloader that opens only approved websites, follows `robots.txt`, waits between requests and records the address, time and SHA-256 fingerprint of each file
+- A download program that shows the number of files first, then a progress bar. It covers the FAA regulations (Title 14 of the CFR), the EASA Easy Access Rules for Air Operations and Continuing Airworthiness, the FAA Aeronautical Information Manual and handbooks, the current FAA Advisory Circulars, the Civil Aviation Requirements of DGCA India, the FAA Airworthiness Directives of selected aircraft and engines, and the details of the EASA directives that they name
 - Unit tests, linting and strict type checks
 
 ```text
 src/arip/core/        Settings, logging and errors
-src/arip/ingestion/   Approved sources, robots.txt rules and the downloader
+src/arip/ingestion/   Approved sources, robots.txt rules and the download program
 tests/unit/           Unit tests
 ```
 
-No regulatory documents are loaded yet.
+ARIP can download documents, but it does not read or search them yet.
 
 ## Setup
 
@@ -231,6 +232,35 @@ Each run gets its own header and ID, in the terminal and in `logs/arip.log`:
 ================================================================================
 2026-12-29 20:58:37 | fdf6d0ba | INFO     | arip.demo            | Hello from ARIP
 ```
+
+### Download the documents
+
+| Data set | Content | Folder |
+|---|---|---|
+| `faa_regulations` | FAA regulations, Title 14 of the CFR (XML) | `data/raw/ecfr/` |
+| `easa_rules` | EASA Easy Access Rules (XML and PDF) | `data/raw/easa/` |
+| `faa_aim` | FAA Aeronautical Information Manual, guidance only (HTML and PDF) | `data/raw/faa_guidance/` |
+| `faa_handbooks` | FAA aviation handbooks, guidance only (PDF) | `data/raw/faa_guidance/` |
+| `faa_ac_pages` | The FAA page of each current Advisory Circular (HTML). Download this before `faa_acs` | `data/raw/faa_ac/` |
+| `faa_acs` | Current FAA Advisory Circulars, advisory only (PDF) | `data/raw/faa_ac/` |
+| `dgca_cars` | Civil Aviation Requirements of DGCA India (PDF) | `data/raw/dgca/` |
+| `faa_directives` | FAA Airworthiness Directives since 1995 that name the Boeing 737, 777 and 787, Airbus A318 to A321, ATR, DHC-8, and the CFM56, LEAP and PW1000G engines (XML, text and PDF), and a list of all directives | `data/raw/faa_ad/` |
+| `easa_searches` | Search results for each EASA AD that the FAA directives name (HTML). Download `faa_directives` first | `data/raw/easa/` |
+| `easa_directives` | Details page of each of these EASA ADs, without the PDF files (HTML). Download `easa_searches` first | `data/raw/easa/` |
+
+Show the number of files and their size. This does not download the documents:
+
+```powershell
+.\.venv\Scripts\python.exe -m arip.ingestion.run faa_regulations
+```
+
+Start the download:
+
+```powershell
+.\.venv\Scripts\python.exe -m arip.ingestion.run faa_regulations --start
+```
+
+Git ignores the `data` folder. A second run downloads only what is missing.
 
 ### Run the checks
 

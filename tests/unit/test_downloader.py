@@ -1,6 +1,7 @@
 """Tests for the downloader. They use prepared answers and never the internet."""
 
 import hashlib
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,7 +10,13 @@ import httpx
 import pytest
 
 from arip.core.exceptions import AddressNotAllowedError, DownloadError
-from arip.ingestion.downloader import MAX_ATTEMPTS, MAX_REDIRECTS, DownloadedFile, Downloader
+from arip.ingestion.downloader import (
+    MAX_ATTEMPTS,
+    MAX_REDIRECTS,
+    DownloadedFile,
+    Downloader,
+    PlannedFile,
+)
 from arip.ingestion.sources import SOURCES
 
 # An address of an approved website. No request really goes there.
@@ -63,7 +70,7 @@ def fetch(website: FakeWebsite, target: Path) -> DownloadedFile:
     """Download URL from the fake website."""
     # The transport is the part of httpx that normally talks to the internet.
     with Downloader(SOURCES["faa_ac"], httpx.MockTransport(website)) as downloader:
-        return downloader.fetch(URL, target)
+        return downloader.fetch(PlannedFile(url=URL, path=target))
 
 
 def broken_answer() -> Iterator[bytes]:
@@ -235,9 +242,9 @@ def test_pause_between_two_files(tmp_path: Path, waits: list[float]) -> None:
 
     # DGCA is used here, because its pause of 2 seconds differs from the default.
     with Downloader(SOURCES["dgca"], httpx.MockTransport(website)) as downloader:
-        downloader.fetch("https://www.dgca.gov.in/1.pdf", tmp_path / "1.pdf")
+        downloader.fetch(PlannedFile(url="https://www.dgca.gov.in/1.pdf", path=tmp_path / "1.pdf"))
         assert waits == [2.0]  # robots.txt starts at once, and the file waits
-        downloader.fetch("https://www.dgca.gov.in/2.pdf", tmp_path / "2.pdf")
+        downloader.fetch(PlannedFile(url="https://www.dgca.gov.in/2.pdf", path=tmp_path / "2.pdf"))
 
     # The second file needs only one more pause, because the rules are already known.
     assert waits == [2.0, 2.0]
@@ -323,7 +330,9 @@ def test_hidden_way_to_closed_address_is_refused(tmp_path: Path) -> None:
     # This test needs its own address, so it does not use the helper "fetch".
     with Downloader(SOURCES["faa_ac"], httpx.MockTransport(website)) as downloader:
         with pytest.raises(AddressNotAllowedError, match="robots.txt"):
-            downloader.fetch("https://www.faa.gov/open/../closed/a.pdf", tmp_path / "a.pdf")
+            downloader.fetch(
+                PlannedFile(url="https://www.faa.gov/open/../closed/a.pdf", path=tmp_path / "a.pdf")
+            )
 
     assert website.requests == []
 
@@ -335,9 +344,9 @@ def test_robots_file_is_read_once_for_each_website(tmp_path: Path) -> None:
 
     # The source "ecfr" has two approved websites.
     with Downloader(SOURCES["ecfr"], httpx.MockTransport(website)) as downloader:
-        downloader.fetch("https://www.ecfr.gov/1.xml", tmp_path / "1.xml")
-        downloader.fetch("https://www.ecfr.gov/2.xml", tmp_path / "2.xml")
-        downloader.fetch("https://www.govinfo.gov/3.xml", tmp_path / "3.xml")
+        downloader.fetch(PlannedFile(url="https://www.ecfr.gov/1.xml", path=tmp_path / "1.xml"))
+        downloader.fetch(PlannedFile(url="https://www.ecfr.gov/2.xml", path=tmp_path / "2.xml"))
+        downloader.fetch(PlannedFile(url="https://www.govinfo.gov/3.xml", path=tmp_path / "3.xml"))
 
     # Three files, but only two websites.
     assert website.robots_requests == [
@@ -372,3 +381,117 @@ def test_unknown_rules_stop_the_download(
     # The rules were asked for, and the file was not.
     assert len(website.robots_requests) == requests
     assert website.requests == []
+
+
+def test_every_file_gets_one_record(tmp_path: Path) -> None:
+    """The proof of each download is saved next to the files."""
+    # The same website sends two files.
+    website = FakeWebsite(httpx.Response(200, content=b"data"))
+    first = fetch(website, tmp_path / "1.pdf")  # Compared with its record below
+    fetch(website, tmp_path / "2.pdf")
+
+    # Each line is one record. The second download must not remove the first line.
+    lines = (tmp_path / "downloads.jsonl").read_text(encoding="utf-8").splitlines()
+    records = [json.loads(line) for line in lines]  # Text -> dictionaries
+    assert [record["path"] for record in records] == ["1.pdf", "2.pdf"]
+    # The saved values are the values that the program returned.
+    assert records[0]["url"] == URL
+    assert records[0]["sha256"] == first.sha256
+
+
+def test_no_file_stays_without_a_record(tmp_path: Path) -> None:
+    """A file whose origin cannot be proved is removed."""
+    # A folder with the name of the list prevents the writing.
+    (tmp_path / "downloads.jsonl").mkdir()
+
+    # The caller gets the normal ARIP error.
+    with pytest.raises(DownloadError):
+        fetch(FakeWebsite(httpx.Response(200, content=b"data")), tmp_path / "file.pdf")
+
+    assert not (tmp_path / "file.pdf").exists()
+
+
+def test_file_with_a_wrong_size_is_refused(tmp_path: Path) -> None:
+    """A part of a document must never look complete."""
+    # The list promises 100 bytes, but the website sends 4.
+    plan = PlannedFile(url=URL, path=tmp_path / "file.pdf", size_bytes=100)
+    # The status is "OK", so only the size shows the problem.
+    website = FakeWebsite(httpx.Response(200, content=b"data"))
+
+    # The error shows both numbers.
+    with Downloader(SOURCES["faa_ac"], httpx.MockTransport(website)) as downloader:
+        with pytest.raises(DownloadError, match="4 bytes.*100"):
+            downloader.fetch(plan)
+
+    # Neither the file nor a record exists.
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_saved_bytes_are_reported(tmp_path: Path) -> None:
+    """A progress bar learns how much of the file has arrived."""
+    seen: list[int] = []  # Every reported number
+    website = FakeWebsite(httpx.Response(200, content=iter([b"abc", b"de"])))
+
+    # The list takes the place of a progress bar.
+    with Downloader(SOURCES["faa_ac"], httpx.MockTransport(website)) as downloader:
+        downloader.fetch(PlannedFile(url=URL, path=tmp_path / "file.pdf"), seen.append)
+
+    # The numbers grow. The last one is the size of the file.
+    assert seen == [3, 5]
+
+
+def test_form_is_sent_with_its_fields(tmp_path: Path) -> None:
+    """Some websites give a list only after a form."""
+    seen: list[tuple[str, bytes]] = []  # The method and the content of each request
+
+    def website(request: httpx.Request) -> httpx.Response:
+        """Remember the request and send a list."""
+        # robots.txt is always a normal request, so it is not remembered.
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        seen.append((request.method, request.content))
+        return httpx.Response(200, content=b"list")  # The list
+
+    # The second value has a space, which has to be changed for the transfer.
+    plan = PlannedFile(url=URL, path=tmp_path / "list.html", form={"part": "6", "name": "a b"})
+    # The transport replaces the internet.
+    with Downloader(SOURCES["faa_ac"], httpx.MockTransport(website)) as downloader:
+        downloader.fetch(plan)
+    # "POST" is the method of a form. A space becomes "+".
+    assert seen == [("POST", b"part=6&name=a+b")]
+
+
+def test_form_is_not_sent_to_another_address(tmp_path: Path) -> None:
+    """A redirect after a form stops the download, even on an approved website."""
+    # The website wants to send the form to a login page.
+    website = FakeWebsite(httpx.Response(302, headers={"Location": "/login"}))
+    plan = PlannedFile(url=URL, path=tmp_path / "list.html", form={"part": "6"})  # A short form
+
+    # Only the planned address was asked.
+    with (
+        Downloader(SOURCES["faa_ac"], httpx.MockTransport(website)) as downloader,
+        pytest.raises(DownloadError, match="another address"),
+    ):
+        downloader.fetch(plan)
+    assert website.requests == [URL]
+
+
+def test_error_page_is_not_saved_as_a_pdf(tmp_path: Path) -> None:
+    """A website can answer "200 OK" and send an error page instead of the file."""
+    website = FakeWebsite(
+        httpx.Response(200, content=b"<html>Session expired</html>"),
+        httpx.Response(200, content=b"\n%PDF-1.4 text"),  # One byte before it is allowed
+    )
+    # Every PDF starts with these five signs.
+    plan = PlannedFile(url=URL, path=tmp_path / "file.pdf", signature=b"%PDF-")
+
+    # The transport replaces the internet.
+    with Downloader(SOURCES["faa_ac"], httpx.MockTransport(website)) as downloader:
+        # The first answer is refused, and nothing is left in the folder.
+        with pytest.raises(DownloadError, match="not the expected kind"):
+            downloader.fetch(plan)
+        assert list(tmp_path.iterdir()) == []
+
+        # The second answer is a real PDF.
+        downloader.fetch(plan)
+    assert plan.path.exists()
