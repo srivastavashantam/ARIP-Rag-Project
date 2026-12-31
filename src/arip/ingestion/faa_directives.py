@@ -1,5 +1,6 @@
 """List the files of the FAA Airworthiness Directives (ADs)."""
 
+import json
 import logging
 import re
 from collections import Counter
@@ -43,14 +44,16 @@ DETAILS = (
     "raw_text_url",
 )
 
-# Only the texts of these aircraft and engines are downloaded (decision of 2026-12-30).
+# Only the texts of these aircraft and engines are downloaded (decision of 2026-12-31).
 # The lists still name every AD, so ARIP can say that another AD exists.
 # "\b" is the edge of a word. It keeps out part numbers such as "SA3777NM".
+# All models of the Boeing 737 are kept. A summary can name only the older ones although
+# the AD is also for the 737-800, so the models are separated later with the full text.
 FLEET = re.compile(
     r"\b737\b|\b777F?\b|\b787\b"  # Boeing. The 777F is the cargo model
-    r"|\bA3(?:18|19|20|21)(?:\b|neo|ceo)"  # Airbus A320 family
-    r"|\bATR|\bDHC-8|\bDash 8"  # Regional aircraft with propellers
+    r"|\bA3(?:18|19|20|21)(?:\b|neo|ceo)|\bA350"  # Airbus A320 family and A350
     r"|\bCFM|\bLEAP-1|\bPW1\d{3}G"  # Engines of the Boeing 737 and the A320 family
+    r"|\bGE90|\bGEnx|\bTrent XWB"  # Engines of the Boeing 777, the 787 and the A350
 )
 
 # The start of a real document. The website can send a page for humans instead.
@@ -58,9 +61,9 @@ XML_SIGNATURE = b"<RULE"
 TEXT_SIGNATURE = b"[Federal Register"  # Stands below a short web page title
 
 
-# The text links of these two ADs are dead (HTTP 404, checked on 2026-12-30).
+# The text links of these ADs are dead (HTTP 404, checked on 2026-12-31).
 # Their official PDF exists, so it is used instead.
-PDF_ONLY = frozenset({"00-5330", "00-6491"})
+PDF_ONLY = frozenset({"00-5330", "00-5582", "00-6491"})
 PDF_SIGNATURE = b"%PDF"  # Every PDF starts with this
 
 
@@ -99,7 +102,7 @@ def plan_faa_directives(downloader: Downloader, folder: Path) -> list[PlannedFil
 
     Returns:
         One file for each chosen document: XML if there is one, otherwise plain text.
-        Two documents have only a PDF.
+        A few documents have only a PDF.
 
     Raises:
         AddressNotAllowedError: If an address is not approved or robots.txt refuses it.
@@ -129,6 +132,50 @@ def plan_faa_directives(downloader: Downloader, folder: Path) -> list[PlannedFil
     # Every format needs its own parser later, so the numbers are shown.
     logger.info("Formats: %s", dict(Counter(file.path.suffix for file in files)))
     return files  # The API does not give any sizes
+
+
+def list_fleet_files(folder: Path) -> list[tuple[Path, dict[str, object]]]:
+    """Find the downloaded ADs of the fleet with their entries in the newest lists.
+
+    A file that was downloaded for an earlier and larger choice is not returned.
+
+    Args:
+        folder: The folder of the source "faa_ad".
+
+    Returns:
+        The path of each file and its facts, such as title and effective date.
+
+    Raises:
+        DownloadError: If a list or a chosen file is missing.
+    """
+    files: list[tuple[Path, dict[str, object]]] = []  # Each file with its facts
+    # Every saved list has its year at the start of its name.
+    years = sorted({int(path.name[:4]) for path in (folder / "lists").glob("*-*.json")})
+    # Without the lists nobody knows which files belong to the fleet.
+    if not years:
+        raise DownloadError(f"No list of ADs in {folder / 'lists'}")
+    for year in years:
+        # The time in the name makes the newest list the last one.
+        path = max((folder / "lists").glob(f"{year}-*.json"))
+        # Only the directives for the fleet.
+        chosen = [item for item in _read_list(path, year) if _in_fleet(item)]
+        # The parser needs all facts of the list, not only those of the download.
+        facts = {item["document_number"]: item for item in _raw_entries(path)}
+        for item in chosen:  # One file for each directive
+            # The place where the download saved it.
+            file = _planned(item, folder / "documents" / str(year)).path
+            # A missing file would be a missing directive.
+            if not file.exists():
+                raise DownloadError(f"Not downloaded yet: {file.name}")
+            files.append((file, facts[item.number]))
+    return files  # In the order of the lists
+
+
+def _raw_entries(path: Path) -> list[dict[str, object]]:
+    """Return the entries of a list as they were received."""
+    # "_read_list" has already checked the form of this file.
+    entries: list[dict[str, object]] = json.loads(path.read_bytes()).get("results") or []
+    return entries  # One entry for each directive
 
 
 def _address(year: int) -> str:

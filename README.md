@@ -11,7 +11,7 @@
 [Why](#why-this-project) · [Questions](#questions-arip-is-designed-to-answer) · [How it works](#how-it-will-work) · [Example](#example-of-an-answer) · [Status](#project-status) · [Setup](#setup) · [FAQ](#faq)
 
 > [!NOTE]
-> **Early development.** The project foundation is complete. Document loading, search and question answering are not available yet.
+> **Early development.** ARIP can download regulatory documents, read them and save them in a database. Search and question answering are not available yet.
 
 ## Why this project
 
@@ -176,7 +176,7 @@ This example shows the planned format. It was written by hand and was **not prod
 | Stage | State |
 |---|---|
 | Project foundation: settings, logging, errors, tests | ✅ Complete |
-| Load and check regulatory documents | 🔄 In progress |
+| Load and check regulatory documents | ✅ Complete for the first sources |
 | Build the evaluation questions | Planned |
 | Compare chunking and search methods | Planned |
 | Generate answers and verify citations | Planned |
@@ -189,15 +189,28 @@ This example shows the planned format. It was written by hand and was **not prod
 - Error messages that name a wrong setting without showing its value
 - A downloader that opens only approved websites, follows `robots.txt`, waits between requests and records the address, time and SHA-256 fingerprint of each file
 - A download program that shows the number of files first, then a progress bar. It covers the FAA regulations (Title 14 of the CFR), the EASA Easy Access Rules for Air Operations and Continuing Airworthiness, the FAA Aeronautical Information Manual and handbooks, the current FAA Advisory Circulars, the Civil Aviation Requirements of DGCA India, the FAA Airworthiness Directives of selected aircraft and engines, and the details of the EASA directives that they name
-- Unit tests, linting and strict type checks
+- A parser for each source that finds the sections, the full paragraph labels, such as `(a)(3)(ii)`, the dates, the legal status and the applicability
+- A comparison of the FAA regulations, EASA rules, AIM and FAA directives with a second reading of the same file. Each difference goes to a review list
+- A SQLite database with every version of a document, its sections, its origin, the documents that it names and the points that a person must check
+- Unit and integration tests, linting and strict type checks
 
 ```text
-src/arip/core/        Settings, logging and errors
-src/arip/ingestion/   Approved sources, robots.txt rules and the download program
+src/arip/core/        Settings, logging, errors and the common form of a document
+src/arip/ingestion/   Approved sources, robots.txt rules, the download program and the load program
+src/arip/parsing/     One parser for each source, paragraph labels and the comparison
+src/arip/storage/     The SQLite database
 tests/unit/           Unit tests
+tests/integration/    Tests from the downloaded file to the database
 ```
 
-ARIP can download documents, but it does not read or search them yet.
+ARIP cannot search the documents or answer questions yet.
+
+**Known limits**
+
+- Text inside pictures and scanned pages is not read. These documents are marked as incomplete.
+- PDF files are divided by page, not by paragraph.
+- ARIP has only the details of the EASA directives, not their text.
+- The eCFR file does not give the start date of each section, so this date stays unknown.
 
 ## Setup
 
@@ -244,9 +257,10 @@ Each run gets its own header and ID, in the terminal and in `logs/arip.log`:
 | `faa_ac_pages` | The FAA page of each current Advisory Circular (HTML). Download this before `faa_acs` | `data/raw/faa_ac/` |
 | `faa_acs` | Current FAA Advisory Circulars, advisory only (PDF) | `data/raw/faa_ac/` |
 | `dgca_cars` | Civil Aviation Requirements of DGCA India (PDF) | `data/raw/dgca/` |
-| `faa_directives` | FAA Airworthiness Directives since 1995 that name the Boeing 737, 777 and 787, Airbus A318 to A321, ATR, DHC-8, and the CFM56, LEAP and PW1000G engines (XML, text and PDF), and a list of all directives | `data/raw/faa_ad/` |
+| `faa_directives` | FAA Airworthiness Directives since 1995 that name the Boeing 737, 777 and 787, Airbus A318 to A321 and A350, and the CFM56, LEAP, PW1000G, GE90, GEnx and Trent XWB engines (XML, text and PDF), and a list of all directives | `data/raw/faa_ad/` |
 | `easa_searches` | Search results for each EASA AD that the FAA directives name (HTML). Download `faa_directives` first | `data/raw/easa/` |
 | `easa_directives` | Details page of each of these EASA ADs, without the PDF files (HTML). Download `easa_searches` first | `data/raw/easa/` |
+| `easa_fleet` | Details pages of all European ADs for the Airbus A320 family and A350, and the CFM56, LEAP and Trent XWB engines (HTML) | `data/raw/easa/` |
 
 Show the number of files and their size. This does not download the documents:
 
@@ -261,6 +275,25 @@ Start the download:
 ```
 
 Git ignores the `data` folder. A second run downloads only what is missing.
+
+### Load the documents
+
+This reads the downloaded files, checks them and saves them in `data/arip.db`. It does not use the internet.
+
+```powershell
+.\.venv\Scripts\python.exe -m arip.ingestion.load faa_regulations
+```
+
+| Name | Download these data sets first |
+|---|---|
+| `faa_regulations`, `easa_rules`, `faa_aim`, `faa_handbooks`, `dgca_cars`, `faa_directives` | The data set with the same name |
+| `faa_acs` | `faa_ac_pages`, then `faa_acs` |
+| `easa_directives` | `easa_fleet`, and `easa_directives` if the older directives that the FAA names are needed |
+| `all` | All of them |
+
+The load can be repeated at any time. Unchanged documents are not saved again, and a changed document gets a new version. A file that cannot be read is reported and does not stop the others.
+
+Small airplanes, helicopters, airports and older models of the Boeing 737 are left out. The table `review_items` names each directive that was left out and each point that a person must check.
 
 ### Run the checks
 

@@ -16,6 +16,7 @@ from arip.core.settings import load_settings
 from arip.ingestion.dgca_cars import plan_dgca_cars
 from arip.ingestion.downloader import Downloader, PlannedFile
 from arip.ingestion.easa_directives import plan_easa_directives, plan_easa_searches
+from arip.ingestion.easa_fleet import plan_easa_fleet
 from arip.ingestion.easa_rules import plan_easa_rules
 from arip.ingestion.faa_aim import plan_faa_aim
 from arip.ingestion.faa_circulars import plan_faa_ac_pages, plan_faa_acs
@@ -49,6 +50,7 @@ PLANS: dict[str, tuple[str, Callable[[Downloader, Path], list[PlannedFile]]]] = 
     # Step 1 of the EASA ADs: search the numbers that the FAA ADs name.
     "easa_searches": ("easa", plan_easa_searches),
     "easa_directives": ("easa", plan_easa_directives),  # Step 2: details, no PDF files
+    "easa_fleet": ("easa", plan_easa_fleet),  # Details of all European ADs for the fleet
 }
 
 
@@ -166,6 +168,20 @@ def main(arguments: Sequence[str] | None = None) -> int:
     parser.add_argument("--start", action="store_true", help="start the download")
     options = parser.parse_args(arguments)  # Ends the program if a word is wrong
 
+    # The shared function writes the log and catches known errors.
+    return run_safely(options.data_set, lambda: _run(options.data_set, start=options.start))
+
+
+def run_safely(name: str, work: Callable[[], bool]) -> int:
+    """Prepare the log, do the work and turn every error into a message.
+
+    Args:
+        name: What is done, for example "dgca_cars". It appears in the error messages.
+        work: The function that does the work. It returns True after a success.
+
+    Returns:
+        0 after a success and 1 after a failure, as the terminal expects.
+    """
     # The log needs these settings, so this error can only go to the terminal.
     try:
         settings = load_settings()
@@ -178,15 +194,15 @@ def main(arguments: Sequence[str] | None = None) -> int:
 
     # Every way to end the program leaves a message in the log.
     try:
-        return 0 if _run(options.data_set, start=options.start) else 1
+        return 0 if work() else 1
     except AripError as error:
-        logger.error("%s: %s", options.data_set, error)
+        logger.error("%s: %s", name, error)
     # Ctrl + C. Finished files stay, and an incomplete file is removed.
     except KeyboardInterrupt:
         logger.warning("Stopped by the user. The next start continues with the missing files")
     # A programming mistake. "exception" also logs the place in the code.
     except Exception:
-        logger.exception("Unexpected error in %s", options.data_set)
+        logger.exception("Unexpected error in %s", name)
     return 1  # All three cases are failures
 
 

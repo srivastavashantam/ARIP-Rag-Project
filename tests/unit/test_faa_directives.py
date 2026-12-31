@@ -77,14 +77,15 @@ def test_xml_is_preferred_and_text_is_the_second_choice(tmp_path: Path) -> None:
     ]
 
 
-def test_dead_text_link_is_replaced_by_the_official_pdf(tmp_path: Path) -> None:
-    """Two ADs of the year 2000 have a text link that does not work."""
+@pytest.mark.parametrize("number", ["00-5330", "00-5582", "00-6491"])
+def test_dead_text_link_is_replaced_by_the_official_pdf(tmp_path: Path, number: str) -> None:
+    """Three ADs of the year 2000 have a text link that does not work."""
     # The list still offers the text, so only the document number can tell.
-    item = OLD | {"document_number": "00-5330", "pdf_url": "https://www.govinfo.gov/00-5330.pdf"}
+    item = OLD | {"document_number": number, "pdf_url": f"https://www.govinfo.gov/{number}.pdf"}
     assert plan(tmp_path, json.dumps({"count": 1, "results": [item]})) == [
         PlannedFile(
-            url="https://www.govinfo.gov/00-5330.pdf",
-            path=tmp_path / "documents" / str(LAST_YEAR) / "00-5330.pdf",
+            url=f"https://www.govinfo.gov/{number}.pdf",
+            path=tmp_path / "documents" / str(LAST_YEAR) / f"{number}.pdf",
             signature=b"%PDF",
         )
     ]
@@ -99,14 +100,18 @@ def test_dead_text_link_is_replaced_by_the_official_pdf(tmp_path: Path) -> None:
         ("Model 787-8 airplanes", True),
         ("Model A319-111 airplanes", True),
         ("Model A320neo airplanes", True),
-        ("Model ATR72-212A airplanes", True),
-        ("Model DHC-8-400 airplanes", True),
+        ("Model A350-941 airplanes", True),
         ("CFM56-7B turbofan engines", True),
         ("Model PW1127G-JM engines", True),
+        ("GE90-115B turbofan engines", True),
+        ("GEnx-1B70 turbofan engines", True),
+        ("Trent XWB-84 engines", True),
         ("Model 767-300 airplanes", False),
         ("STC No. SA3777NM", False),  # The number of an approval
         ("Model SA319B helicopters", False),
         ("Model A330-200 airplanes", False),
+        ("Model ATR72-212A airplanes", False),
+        ("Model DHC-8-400 airplanes", False),
     ],
 )
 def test_only_the_fleet_is_chosen(tmp_path: Path, abstract: str, expected: bool) -> None:

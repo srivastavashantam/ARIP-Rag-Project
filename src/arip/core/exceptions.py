@@ -41,3 +41,22 @@ class DownloadError(AripError):
     Example:
         >>> raise DownloadError("HTTP 404: https://www.faa.gov/missing.pdf")
     """
+
+
+# Raised when a downloaded file does not have the expected form. Its text is then not
+# used, because a missing or wrong rule is worse than an error message.
+class ParsingError(AripError):
+    """A downloaded file could not be read or understood.
+
+    Example:
+        >>> raise ParsingError("No section found in ECFR-title14.xml")
+    """
+
+
+# Raised instead of the error of the database, so that no other part needs to know SQLite.
+class StorageError(AripError):
+    """Documents could not be saved or read.
+
+    Example:
+        >>> raise StorageError("data/arip.db cannot be opened")
+    """

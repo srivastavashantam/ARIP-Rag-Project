@@ -1,5 +1,6 @@
-"""Read the links and the tables of a web page."""
+"""Read the links, the tables and the full structure of a web page."""
 
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
@@ -86,3 +87,69 @@ def clean(text: str) -> str:
         The same words in one line.
     """
     return " ".join(text.split())  # Also removes the special space of web pages
+
+
+# These tags never have an end tag, so nothing can stand inside them.
+VOID_TAGS = {"area", "base", "br", "col", "hr", "img", "input", "link", "meta", "source", "wbr"}
+# The text of these tags is program code. A visitor never sees it.
+CODE_TAGS = {"script", "style"}
+
+
+# A web page may contain small mistakes that an XML reader refuses. This class accepts them.
+class _TreeReader(HTMLParser):
+    """Turn a web page into a tree of elements."""
+
+    def __init__(self) -> None:
+        """Start with one empty element that will hold the whole page."""
+        super().__init__()
+        self.root = ET.Element("page")  # Everything goes into this element
+        self._open = [self.root]  # The elements that are open at the moment
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Add an element inside the element that is open now."""
+        # An attribute without a value, such as "hidden", gets an empty text.
+        element = ET.SubElement(self._open[-1], tag, {name: value or "" for name, value in attrs})
+        # A void tag has no content, so it is complete already.
+        if tag not in VOID_TAGS:
+            self._open.append(element)
+
+    def handle_endtag(self, tag: str) -> None:
+        """Close the element, and everything that is still open inside it."""
+        # An end tag without a start tag is a small mistake of the page and is left out.
+        if tag not in [element.tag for element in self._open[1:]]:
+            return  # Nothing to close
+        # An element that was never closed ends together with its parent.
+        while self._open.pop().tag != tag:
+            pass
+
+    def handle_data(self, data: str) -> None:
+        """Add the text at the right place of the tree."""
+        parent = self._open[-1]  # The element that is open now
+        # Program code is not text of the page.
+        if parent.tag in CODE_TAGS:
+            return  # A visitor does not see it
+        # ElementTree keeps the text after an element in the "tail" of that element.
+        if len(parent):
+            parent[-1].tail = (parent[-1].tail or "") + data
+        else:
+            parent.text = (parent.text or "") + data  # Text before the first child
+
+
+def read_tree(page: str) -> ET.Element:
+    """Read a web page into a tree, so that the place of each text is known.
+
+    Args:
+        page: The text of the page.
+
+    Returns:
+        An element "page" with the whole content inside it.
+
+    Example:
+        >>> read_tree("<p>One<br>Two</p>").find("p").text
+        'One'
+    """
+    # The reader accepts pages that are not perfect, as a browser does.
+    reader = _TreeReader()
+    reader.feed(page)
+    reader.close()  # Also hands over the last piece of text
+    return reader.root

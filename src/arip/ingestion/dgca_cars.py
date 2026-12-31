@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from arip.core.exceptions import DownloadError
+from arip.core.web_page import PageReader, Row, clean
 from arip.ingestion.downloader import Downloader, PlannedFile
-from arip.ingestion.web_page import PageReader, Row, clean
 
 # Messages of this file appear in the log under "arip.ingestion.dgca_cars".
 logger = logging.getLogger(__name__)

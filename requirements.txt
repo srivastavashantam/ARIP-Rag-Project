@@ -10,3 +10,6 @@ pydantic-settings==2.16.4
 
 # Downloads files from the approved websites, with time limits and control over redirects.
 httpx==0.29.0
+
+# Reads the text of PDF files, page by page. It uses the PDF engine of the Chrome browser.
+pypdfium2==5.16.1
