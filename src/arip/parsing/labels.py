@@ -129,6 +129,24 @@ def build_labels(printed: list[list[str]], restarts: set[int] | None = None) -> 
     return [text.replace("*", "") for text in result]  # Italics are not needed any more
 
 
+def starts_list(label: str) -> bool:
+    """Tell whether a printed label can be the first one of a list.
+
+    Args:
+        label: One printed label, for example "(a)", "1." or "=(b)(1)".
+
+    Returns:
+        True for "(a)", "(1)", "(A)" and "(i)". False for a label such as "(b)".
+
+    Example:
+        >>> starts_list("(b)")
+        False
+    """
+    # Only the last part counts, because "(b)(1)" is the first label below "(b)".
+    parts = re.findall(r"[A-Za-z0-9]+", label)
+    return bool(parts) and 1 in _values(parts[-1])[1].values()  # "(i)" counts as first
+
+
 def _values(label: str) -> tuple[str, dict[str, int]]:
     """Return the form of a label, and its possible kinds with their numbers."""
     # "(*iv*)" has the value "iv" and the form "(*#*)".

@@ -2,7 +2,7 @@
 
 import pytest
 
-from arip.parsing.labels import build_labels, find_printed
+from arip.parsing.labels import build_labels, find_printed, starts_list
 
 
 @pytest.mark.parametrize(
@@ -80,3 +80,11 @@ def test_a_heading_allows_a_new_list() -> None:
     printed = [["(a)"], ["(b)"], ["(a)"]]  # The third label starts again
     assert build_labels(printed, restarts={2})[-1] == "(a)"
     assert build_labels(printed)[-1] == "?(a)"
+
+
+def test_the_first_label_of_a_list_is_found() -> None:
+    """Only the last part of a label counts."""
+    # "=(b)(1)" is a full label of an EASA rule.
+    assert all(map(starts_list, ["(a)", "1.", "(A)", "(i)", "=(b)(1)"]))
+    # These labels go on with a list. In "=(a)(2)", only the parent is a first label.
+    assert not any(map(starts_list, ["(b)", "2.", "(ii)", "=(a)(2)"]))
