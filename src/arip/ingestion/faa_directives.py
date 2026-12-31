@@ -1,5 +1,6 @@
 """List the files of the FAA Airworthiness Directives (ADs)."""
 
+import json
 import logging
 import re
 from collections import Counter
@@ -131,6 +132,50 @@ def plan_faa_directives(downloader: Downloader, folder: Path) -> list[PlannedFil
     # Every format needs its own parser later, so the numbers are shown.
     logger.info("Formats: %s", dict(Counter(file.path.suffix for file in files)))
     return files  # The API does not give any sizes
+
+
+def list_fleet_files(folder: Path) -> list[tuple[Path, dict[str, object]]]:
+    """Find the downloaded ADs of the fleet with their entries in the newest lists.
+
+    A file that was downloaded for an earlier and larger choice is not returned.
+
+    Args:
+        folder: The folder of the source "faa_ad".
+
+    Returns:
+        The path of each file and its facts, such as title and effective date.
+
+    Raises:
+        DownloadError: If a list or a chosen file is missing.
+    """
+    files: list[tuple[Path, dict[str, object]]] = []  # Each file with its facts
+    # Every saved list has its year at the start of its name.
+    years = sorted({int(path.name[:4]) for path in (folder / "lists").glob("*-*.json")})
+    # Without the lists nobody knows which files belong to the fleet.
+    if not years:
+        raise DownloadError(f"No list of ADs in {folder / 'lists'}")
+    for year in years:
+        # The time in the name makes the newest list the last one.
+        path = max((folder / "lists").glob(f"{year}-*.json"))
+        # Only the directives for the fleet.
+        chosen = [item for item in _read_list(path, year) if _in_fleet(item)]
+        # The parser needs all facts of the list, not only those of the download.
+        facts = {item["document_number"]: item for item in _raw_entries(path)}
+        for item in chosen:  # One file for each directive
+            # The place where the download saved it.
+            file = _planned(item, folder / "documents" / str(year)).path
+            # A missing file would be a missing directive.
+            if not file.exists():
+                raise DownloadError(f"Not downloaded yet: {file.name}")
+            files.append((file, facts[item.number]))
+    return files  # In the order of the lists
+
+
+def _raw_entries(path: Path) -> list[dict[str, object]]:
+    """Return the entries of a list as they were received."""
+    # "_read_list" has already checked the form of this file.
+    entries: list[dict[str, object]] = json.loads(path.read_bytes()).get("results") or []
+    return entries  # One entry for each directive
 
 
 def _address(year: int) -> str:
