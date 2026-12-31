@@ -113,16 +113,27 @@ def plan_easa_directives(downloader: Downloader, folder: Path) -> list[PlannedFi
     if unknown:
         logger.warning("EASA has no page for: %s", ", ".join(sorted(unknown)))
 
+    # The number is also the name of the page.
+    return [plan_page(number, folder) for number in sorted(offered)]
+
+
+def plan_page(number: str, folder: Path) -> PlannedFile:
+    """Plan the details page of one AD.
+
+    Args:
+        number: The number on the EASA website, for example "2026-0060R1".
+        folder: The page goes into "directives" inside it.
+
+    Returns:
+        The web page with its address and its place on this computer.
+    """
     # The signature refuses a page of another website, for example a login page.
-    return [
-        PlannedFile(
-            url=f"{PAGE_URL}{number}",
-            path=folder / "directives" / f"{number}.html",
-            accept="text/html",
-            signature=PAGE_SIGNATURE,
-        )
-        for number in sorted(offered)
-    ]
+    return PlannedFile(
+        url=f"{PAGE_URL}{number}",
+        path=folder / "directives" / f"{number}.html",
+        accept="text/html",
+        signature=PAGE_SIGNATURE,
+    )
 
 
 def _base(number: str) -> str:

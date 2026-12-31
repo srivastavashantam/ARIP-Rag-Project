@@ -16,6 +16,7 @@ from arip.core.settings import load_settings
 from arip.ingestion.dgca_cars import plan_dgca_cars
 from arip.ingestion.downloader import Downloader, PlannedFile
 from arip.ingestion.easa_directives import plan_easa_directives, plan_easa_searches
+from arip.ingestion.easa_fleet import plan_easa_fleet
 from arip.ingestion.easa_rules import plan_easa_rules
 from arip.ingestion.faa_aim import plan_faa_aim
 from arip.ingestion.faa_circulars import plan_faa_ac_pages, plan_faa_acs
@@ -49,6 +50,7 @@ PLANS: dict[str, tuple[str, Callable[[Downloader, Path], list[PlannedFile]]]] = 
     # Step 1 of the EASA ADs: search the numbers that the FAA ADs name.
     "easa_searches": ("easa", plan_easa_searches),
     "easa_directives": ("easa", plan_easa_directives),  # Step 2: details, no PDF files
+    "easa_fleet": ("easa", plan_easa_fleet),  # Details of all European ADs for the fleet
 }
 
 

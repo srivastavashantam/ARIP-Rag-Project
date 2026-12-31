@@ -43,14 +43,16 @@ DETAILS = (
     "raw_text_url",
 )
 
-# Only the texts of these aircraft and engines are downloaded (decision of 2026-12-30).
+# Only the texts of these aircraft and engines are downloaded (decision of 2026-12-31).
 # The lists still name every AD, so ARIP can say that another AD exists.
 # "\b" is the edge of a word. It keeps out part numbers such as "SA3777NM".
+# All models of the Boeing 737 are kept. A summary can name only the older ones although
+# the AD is also for the 737-800, so the models are separated later with the full text.
 FLEET = re.compile(
     r"\b737\b|\b777F?\b|\b787\b"  # Boeing. The 777F is the cargo model
-    r"|\bA3(?:18|19|20|21)(?:\b|neo|ceo)"  # Airbus A320 family
-    r"|\bATR|\bDHC-8|\bDash 8"  # Regional aircraft with propellers
+    r"|\bA3(?:18|19|20|21)(?:\b|neo|ceo)|\bA350"  # Airbus A320 family and A350
     r"|\bCFM|\bLEAP-1|\bPW1\d{3}G"  # Engines of the Boeing 737 and the A320 family
+    r"|\bGE90|\bGEnx|\bTrent XWB"  # Engines of the Boeing 777, the 787 and the A350
 )
 
 # The start of a real document. The website can send a page for humans instead.
@@ -58,9 +60,9 @@ XML_SIGNATURE = b"<RULE"
 TEXT_SIGNATURE = b"[Federal Register"  # Stands below a short web page title
 
 
-# The text links of these two ADs are dead (HTTP 404, checked on 2026-12-30).
+# The text links of these ADs are dead (HTTP 404, checked on 2026-12-31).
 # Their official PDF exists, so it is used instead.
-PDF_ONLY = frozenset({"00-5330", "00-6491"})
+PDF_ONLY = frozenset({"00-5330", "00-5582", "00-6491"})
 PDF_SIGNATURE = b"%PDF"  # Every PDF starts with this
 
 
@@ -99,7 +101,7 @@ def plan_faa_directives(downloader: Downloader, folder: Path) -> list[PlannedFil
 
     Returns:
         One file for each chosen document: XML if there is one, otherwise plain text.
-        Two documents have only a PDF.
+        A few documents have only a PDF.
 
     Raises:
         AddressNotAllowedError: If an address is not approved or robots.txt refuses it.
