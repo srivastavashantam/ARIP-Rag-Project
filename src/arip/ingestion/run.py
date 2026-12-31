@@ -15,6 +15,7 @@ from arip.core.logger import configure_logging
 from arip.core.settings import load_settings
 from arip.ingestion.dgca_cars import plan_dgca_cars
 from arip.ingestion.downloader import Downloader, PlannedFile
+from arip.ingestion.easa_directives import plan_easa_directives, plan_easa_searches
 from arip.ingestion.easa_rules import plan_easa_rules
 from arip.ingestion.faa_aim import plan_faa_aim
 from arip.ingestion.faa_circulars import plan_faa_ac_pages, plan_faa_acs
@@ -45,6 +46,9 @@ PLANS: dict[str, tuple[str, Callable[[Downloader, Path], list[PlannedFile]]]] = 
     "faa_acs": ("faa_ac", plan_faa_acs),  # Step 2: Advisory Circulars, not mandatory
     "dgca_cars": ("dgca", plan_dgca_cars),  # Civil Aviation Requirements of India
     "faa_directives": ("faa_ad", plan_faa_directives),  # Mandatory work on aircraft
+    # Step 1 of the EASA ADs: search the numbers that the FAA ADs name.
+    "easa_searches": ("easa", plan_easa_searches),
+    "easa_directives": ("easa", plan_easa_directives),  # Step 2: details, no PDF files
 }
 
 
